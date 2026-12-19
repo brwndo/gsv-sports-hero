@@ -1,0 +1,362 @@
+/**
+ * GSV Sports hero shader
+ * Concentric folded rings rendered in a single WebGL fragment shader.
+ *
+ * Usage:
+ *   import { createHeroShader } from './hero-shader.js';
+ *   const hero = createHeroShader(document.querySelector('canvas'));
+ *   // hero.destroy() to clean up
+ *
+ * Options (all optional):
+ *   center     [x, y]  ring center, in units of viewport height, relative to the top-right corner
+ *   bandWidth  number  width of one fold, in units of viewport height
+ *   speed      number  global animation speed multiplier
+ *   grain      number  surface grain strength, baked into the material (0 to disable)
+ *   maxDpr     number  device pixel ratio cap
+ */
+
+const VERT = `
+attribute vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+const FRAG = `
+precision highp float;
+
+uniform vec2  uRes;
+uniform float uTime;
+uniform vec2  uMouse;     // smoothed pointer, 0..1, y up
+uniform float uHover;     // 0..1, eased pointer presence
+uniform float uIntro;     // 0..1, eased load-in
+uniform vec2  uCenter;    // offset from top-right corner, in height units
+uniform float uBand;
+uniform float uGrain;
+uniform float uPx;      // device pixel ratio
+
+const float PI = 3.14159265;
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x),
+             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+}
+
+// x: 0 = inner rings (teal) .. 1 = outer rings (red / pink)
+vec3 palette(float x) {
+  vec3 teal   = vec3(0.40, 0.74, 0.66);
+  vec3 blue   = vec3(0.10, 0.40, 0.88);
+  vec3 indigo = vec3(0.20, 0.26, 0.76);
+  vec3 purple = vec3(0.52, 0.16, 0.56);
+  vec3 red    = vec3(0.90, 0.10, 0.13);
+  vec3 rose   = vec3(0.94, 0.30, 0.40);
+  vec3 c = teal;
+  c = mix(c, blue,   smoothstep(0.02, 0.16, x));
+  c = mix(c, indigo, smoothstep(0.22, 0.32, x));
+  c = mix(c, purple, smoothstep(0.30, 0.40, x));
+  c = mix(c, red,    smoothstep(0.38, 0.50, x));
+  c = mix(c, rose,   smoothstep(0.80, 1.00, x));
+  return c;
+}
+
+// Height of one fold across its width (t: 0..1).
+// A long rise and a short drop, so the rings stack like overlapping pleats.
+float foldHeight(float t) {
+  // Near-linear rise gives a flat facet; a short drop makes a sharp crease.
+  float rise = clamp(t / 0.9, 0.0, 1.0);
+  rise = mix(rise, rise * rise * (3.0 - 2.0 * rise), 0.25);
+  float drop = 1.0 - smoothstep(0.9, 1.0, t);
+  return rise * drop;
+}
+
+void main() {
+  float screenAspect = uRes.x / uRes.y;
+  // On tall / narrow screens, zoom out so the composition still shows the
+  // full red-to-teal sweep instead of only the inner rings.
+  float zoom = clamp(1.6 / screenAspect, 1.0, 1.8);
+  float aspect = screenAspect * zoom;
+  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y * zoom;   // y up
+  vec2 m = (uMouse - 0.5) * vec2(screenAspect, 1.0) * zoom;  // pointer in same space
+
+  float t = uTime;
+  float intro = uIntro;
+
+  // Ring center sits off-canvas, top right. The folds themselves are static:
+  // all motion lives in the lighting.
+  vec2 C = vec2(0.5 * aspect, 0.5 * zoom) + uCenter * sqrt(zoom);
+
+  // Mouse parallax: inner rings sit "closer" and shift more than outer ones,
+  // so the stack reads as layered depth.
+  vec2 mPar = (uMouse - 0.5) * vec2(screenAspect, 1.0);
+  float r0 = length(p - C);
+  float depth = mix(0.055, 0.018, smoothstep(0.4, 2.6, r0));
+  vec2 pp = p - mPar * depth;
+
+  vec2 d = pp - C;
+  float r = length(d);
+  vec2 dir = d / r;
+  float ang = atan(d.y, d.x);
+
+  // Fixed organic wobble so the circles don't look compass-drawn.
+  float wob = 0.030 * sin(ang * 3.0 + r * 1.7)
+            + 0.018 * sin(ang * 5.0 + r * 3.1)
+            + 0.030 * (noise(vec2(ang * 2.2, r * 1.3)) - 0.5);
+  // Subtle slow sway so the rings feel alive without competing with the light.
+  wob += 0.010 * sin(ang * 2.0 + r * 2.3 + t * 0.22)
+       + 0.006 * sin(ang * 4.0 - r * 1.9 - t * 0.17);
+
+  float rr = r + wob;
+  float warped = rr + 0.05 * sin(rr * 5.3);                  // uneven fold widths
+  float f = warped / uBand;
+  float id = floor(f);
+  float ft = fract(f);
+
+  // Fold surface normal from the fold profile, along the radial direction.
+  float e = 0.004;
+  float h0 = foldHeight(ft);
+  float h1 = foldHeight(fract(f + e));
+  float slope = (h1 - h0) / (e * uBand);                     // dh / dr
+  float relief = 0.06;
+
+  // Surface grain: a static micro-texture baked into the material. It tilts
+  // the normal per grain, so it only shows where light catches the surface.
+  vec2 gp = gl_FragCoord.xy / (uPx * 0.75);                  // grain cells, 0.75 CSS px
+  vec2 gF = vec2(hash(gp), hash(gp + 37.17)) - 0.5;
+  vec2 gC = vec2(hash(floor(gp / 2.0) + 11.3), hash(floor(gp / 2.0) + 71.9)) - 0.5;
+  vec2 gN = gF * 0.7 + gC * 0.5;
+  float gA = hash(gp + 5.3) - 0.5;                           // albedo speckle
+  vec3 n = normalize(vec3(-dir * slope * relief + gN * uGrain, 1.0));
+  // Matte: highlights use a much calmer normal, so they spread into a soft
+  // sheen instead of glittering on every grain.
+  vec3 nS = normalize(vec3(-dir * slope * relief + gN * uGrain * 0.2, 1.0));
+
+  vec3 V = vec3(0.0, 0.0, 1.0);
+
+  // ---- Material: the folded object itself is a cool blue that eases to teal
+  // toward the ring center. Shadows stay blue.
+  float x = clamp((mix(r, (id + 0.5) * uBand, 0.25) - 0.45) / 2.2, 0.0, 1.0);
+  vec3 teal = vec3(0.36, 0.72, 0.68);
+  vec3 blue = vec3(0.10, 0.36, 0.86);
+  vec3 albedo = mix(teal, blue, smoothstep(0.0, 0.35, x));
+  albedo *= 1.0 + gA * uGrain * 0.3;
+  vec3 shadowBlue = vec3(0.07, 0.13, 0.50);
+
+  // Occlusion where one fold tucks under the next.
+  float ao = mix(0.62, 1.0, smoothstep(0.0, 0.35, ft));
+  float crease = exp(-(1.0 - ft) * 16.0) * smoothstep(1.0, 0.94, ft);
+  float glint = exp(-(1.0 - ft) * 32.0) * smoothstep(1.0, 0.985, ft);
+
+  // Cool fill light from the top left gives the object its own form.
+  vec3 Lkey = normalize(vec3(-0.6, 0.55, 0.6));
+  float difK = max(dot(n, Lkey), 0.0);
+  float specK = pow(max(dot(reflect(-Lkey, nS), V), 0.0), 5.0);
+  vec3 obj = mix(shadowBlue, albedo, clamp((0.45 + 0.6 * difK) * ao, 0.0, 1.0));
+
+  // ---- Red light: a large warm source off the left edge. It is what turns the
+  // blue object red, falling off through purple into the blue. It drifts and
+  // breathes slowly; the folds never move.
+  vec2 redPos = vec2(-0.78 * aspect + 0.10 * aspect * sin(t * 0.09),
+                     -0.10 + 0.18 * sin(t * 0.13 + 1.0));
+  redPos.x -= (1.0 - intro) * 1.2;                           // slides in on load
+  vec2 dl = p - redPos;
+  float reach = 2.35 + 0.10 * sin(t * 0.21);
+  float redI = 1.0 - smoothstep(0.55, reach, length(dl * vec2(0.85, 1.0)));
+  vec3 Lred = normalize(vec3(-dl, 0.35));
+  float difR = max(dot(n, Lred), 0.0);
+  float specR = pow(max(dot(reflect(-Lred, nS), V), 0.0), 6.0);
+
+  // ---- Pointer light: a warm light you carry over the surface.
+  vec2 dm = p - m;
+  vec3 Lptr = normalize(vec3(-dm, 0.5));
+  float ptrFall = exp(-dot(dm, dm) * 3.5) * uHover;
+  float difP = max(dot(n, Lptr), 0.0);
+  float specP = pow(max(dot(reflect(-Lptr, nS), V), 0.0), 7.0);
+
+  // How much warm light lands on each point. Faces turned away and tucked
+  // creases receive less, so the shadows keep showing the blue object.
+  float warm = redI * (0.90 + 0.45 * difR) * mix(0.55, 1.0, ao)
+             + ptrFall * (0.15 + 0.45 * difP) * mix(0.5, 1.0, ao);
+  warm = clamp(warm, 0.0, 1.0);
+  warm = warm * warm * (3.0 - 2.0 * warm);
+
+  vec3 red  = vec3(0.93, 0.10, 0.14);
+  vec3 rose = vec3(0.98, 0.42, 0.52);
+  vec3 lit = mix(red, rose, smoothstep(1.0, 1.5, redI * (0.5 + difR))) * (0.84 + 0.18 * difR);
+  vec3 col = mix(obj, lit, warm);
+
+  float exposure = mix(0.55, 1.0, intro);
+  col *= exposure;
+
+  // Highlights: warm on red-lit areas, cool on the bare blue.
+  vec3 hiTint = mix(vec3(0.70, 0.92, 1.0), vec3(1.0, 0.80, 0.86), warm);
+  float topLeft = smoothstep(-0.2, 0.9, -p.x / aspect * 1.2 + p.y * 0.6 + 0.3);
+  col += hiTint * (specK * 0.08 + crease * 0.07) * exposure;
+  col += hiTint * (specR * redI * 0.12 + crease * redI * 0.08 + glint * redI * topLeft * 0.12);
+  col += hiTint * (specP * ptrFall * 0.14 + crease * ptrFall * 0.08);
+
+  // Soft pink bloom where the light source is closest (top-left corner).
+  float corner = smoothstep(0.55, 1.25, length((p - vec2(-0.5 * aspect, 0.5 * zoom)) * vec2(0.9, 1.2)));
+  col = mix(col, vec3(0.98, 0.62, 0.72), (1.0 - corner) * 0.22 * exposure);
+
+  // Fade in.
+  col *= smoothstep(0.0, 0.5, intro);
+
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+
+function compile(gl, type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    const log = gl.getShaderInfoLog(s);
+    gl.deleteShader(s);
+    throw new Error('Hero shader compile error: ' + log);
+  }
+  return s;
+}
+
+export function createHeroShader(canvas, opts = {}) {
+  const o = {
+    center: [0.05, 0.55],
+    bandWidth: 0.24,
+    speed: 1,
+    grain: 0.4,
+    maxDpr: 2,
+    ...opts,
+  };
+
+  const gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: false })
+          || canvas.getContext('experimental-webgl');
+  if (!gl) {
+    canvas.classList.add('hero-shader--fallback');
+    return { destroy() {} };
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
+  gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+    throw new Error('Hero shader link error: ' + gl.getProgramInfoLog(prog));
+  }
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const aPos = gl.getAttribLocation(prog, 'aPos');
+  gl.enableVertexAttribArray(aPos);
+  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+  const u = {};
+  ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx']
+    .forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
+
+  gl.uniform2f(u.uCenter, o.center[0], o.center[1]);
+  gl.uniform1f(u.uBand, o.bandWidth);
+  gl.uniform1f(u.uGrain, o.grain);
+
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Pointer state, eased every frame for the slow, weighty follow Raycast has.
+  const target = { x: 0.62, y: 0.55, hover: 0 };
+  const cur = { x: 0.62, y: 0.55, hover: 0 };
+
+  function onMove(e) {
+    const rect = canvas.getBoundingClientRect();
+    target.x = (e.clientX - rect.left) / rect.width;
+    target.y = 1 - (e.clientY - rect.top) / rect.height;
+    const inside = target.x >= 0 && target.x <= 1 && target.y >= 0 && target.y <= 1;
+    target.hover = inside ? 1 : 0;
+  }
+  function onLeave() { target.hover = 0; }
+
+  const host = canvas.parentElement || canvas;
+  window.addEventListener('pointermove', onMove, { passive: true });
+  host.addEventListener('pointerleave', onLeave);
+  document.addEventListener('pointerleave', onLeave);
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, o.maxDpr);
+    const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      gl.viewport(0, 0, w, h);
+    }
+    gl.uniform2f(u.uRes, w, h);
+    gl.uniform1f(u.uPx, dpr);
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  resize();
+
+  let visible = true;
+  const io = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    if (visible) schedule();
+  });
+  io.observe(canvas);
+
+  const start = performance.now();
+  let last = start;
+  let clock = 0;
+  let raf = 0;
+
+  function schedule() {
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    if (!reduceMotion) clock += dt * o.speed;
+
+    // Frame-rate independent easing.
+    const kPos = 1 - Math.pow(0.002, dt);
+    const kHover = 1 - Math.pow(0.02, dt);
+    cur.x += (target.x - cur.x) * kPos;
+    cur.y += (target.y - cur.y) * kPos;
+    cur.hover += (target.hover - cur.hover) * kHover;
+
+    const introT = reduceMotion ? 1 : Math.min((now - start) / 2400, 1);
+    const intro = 1 - Math.pow(1 - introT, 4); // easeOutQuart
+
+    gl.uniform1f(u.uTime, clock);
+    gl.uniform2f(u.uMouse, cur.x, cur.y);
+    gl.uniform1f(u.uHover, cur.hover);
+    gl.uniform1f(u.uIntro, intro);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    if (visible && !document.hidden) schedule();
+  }
+
+  function onVisibility() { if (!document.hidden) { last = performance.now(); schedule(); } }
+  document.addEventListener('visibilitychange', onVisibility);
+
+  schedule();
+
+  return {
+    destroy() {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      io.disconnect();
+      window.removeEventListener('pointermove', onMove);
+      host.removeEventListener('pointerleave', onLeave);
+      document.removeEventListener('pointerleave', onLeave);
+      document.removeEventListener('visibilitychange', onVisibility);
+      gl.deleteBuffer(buf);
+      gl.deleteProgram(prog);
+    },
+  };
+}
