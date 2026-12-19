@@ -8,8 +8,11 @@
  *   // hero.destroy() to clean up
  *
  * Options (all optional):
- *   center     [x, y]  ring center, in units of viewport height, relative to the top-right corner
- *   bandWidth  number  width of one fold, in units of viewport height
+ *   bandWidth  number  width of one fold, in geometry units
+ *   breakpoints array  [[minViewportWidth, cssPixelsPerUnit, centerX, centerY], ...]
+ *                      largest first. Geometry is a fixed pixel size and the ring
+ *                      center a fixed offset from the viewport center (in units);
+ *                      both change only when the viewport crosses a breakpoint.
  *   speed      number  global animation speed multiplier
  *   grain      number  surface grain strength, baked into the material (0 to disable)
  *   maxDpr     number  device pixel ratio cap
@@ -28,7 +31,8 @@ uniform float uTime;
 uniform vec2  uMouse;     // smoothed pointer, 0..1, y up
 uniform float uHover;     // 0..1, eased pointer presence
 uniform float uIntro;     // 0..1, eased load-in
-uniform vec2  uCenter;    // offset from top-right corner, in height units
+uniform vec2  uCenter;    // ring center, offset from viewport center, in units
+uniform float uUnit;      // device pixels per geometry unit (fixed per breakpoint)
 uniform float uBand;
 uniform float uGrain;
 uniform float uPx;      // device pixel ratio
@@ -67,33 +71,35 @@ vec3 palette(float x) {
 
 // Height of one fold across its width (t: 0..1).
 // A long rise and a short drop, so the rings stack like overlapping pleats.
-float foldHeight(float t) {
+// lip: how much of the fold width the crease (the drop) takes up.
+float foldHeight(float t, float lip) {
   // Near-linear rise gives a flat facet; a short drop makes a sharp crease.
-  float rise = clamp(t / 0.9, 0.0, 1.0);
+  float edge = 1.0 - lip;
+  float rise = clamp(t / edge, 0.0, 1.0);
   rise = mix(rise, rise * rise * (3.0 - 2.0 * rise), 0.25);
-  float drop = 1.0 - smoothstep(0.9, 1.0, t);
+  float drop = 1.0 - smoothstep(edge, 1.0, t);
   return rise * drop;
 }
 
 void main() {
-  float screenAspect = uRes.x / uRes.y;
-  // On tall / narrow screens, zoom out so the composition still shows the
   // full red-to-teal sweep instead of only the inner rings.
-  float zoom = clamp(1.6 / screenAspect, 1.0, 1.8);
-  float aspect = screenAspect * zoom;
-  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y * zoom;   // y up
-  vec2 m = (uMouse - 0.5) * vec2(screenAspect, 1.0) * zoom;  // pointer in same space
+  // Geometry lives in fixed-size units (set per breakpoint in JS), anchored to
+  // the viewport center. Resizing the window crops or reveals rings but never
+  // rescales them, so fine creases don't shimmer while you drag.
+  float aspect = uRes.x / uUnit;                             // viewport width, in units
+  float zoom = uRes.y / uUnit;                               // viewport height, in units
+  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uUnit;           // y up
+  vec2 m = (uMouse - 0.5) * vec2(aspect, zoom);              // pointer in same space
 
   float t = uTime;
   float intro = uIntro;
 
-  // Ring center sits off-canvas, top right. The folds themselves are static:
-  // all motion lives in the lighting.
-  vec2 C = vec2(0.5 * aspect, 0.5 * zoom) + uCenter * sqrt(zoom);
+  // Ring center sits up and to the right of the viewport center.
+  vec2 C = uCenter;
 
   // Mouse parallax: inner rings sit "closer" and shift more than outer ones,
   // so the stack reads as layered depth.
-  vec2 mPar = (uMouse - 0.5) * vec2(screenAspect, 1.0);
+  vec2 mPar = (uMouse - 0.5) * vec2(aspect, zoom);
   float r0 = length(p - C);
   float depth = mix(0.055, 0.018, smoothstep(0.4, 2.6, r0));
   vec2 pp = p - mPar * depth;
@@ -114,13 +120,21 @@ void main() {
   float rr = r + wob;
   float warped = rr + 0.05 * sin(rr * 5.3);                  // uneven fold widths
   float f = warped / uBand;
+
+  // Fold thickness: along a diagonal through the middle of the viewport
+  // (bottom left to top right) each crease is thin; toward the top and bottom
+  // of the screen the creases thicken. The rings themselves stay round.
+  vec2 lineP = vec2(-0.175, -0.01);
+  vec2 lineN = vec2(-0.460, 0.888);                          // normal to the line
+  float lineD = dot(p - lineP, lineN);
+  float lip = mix(0.05, 0.11, smoothstep(0.0, 0.6, abs(lineD)));
   float id = floor(f);
   float ft = fract(f);
 
   // Fold surface normal from the fold profile, along the radial direction.
   float e = 0.004;
-  float h0 = foldHeight(ft);
-  float h1 = foldHeight(fract(f + e));
+  float h0 = foldHeight(ft, lip);
+  float h1 = foldHeight(fract(f + e), lip);
   float slope = (h1 - h0) / (e * uBand);                     // dh / dr
   float relief = 0.06;
 
@@ -148,9 +162,10 @@ void main() {
   vec3 shadowBlue = vec3(0.07, 0.13, 0.50);
 
   // Occlusion where one fold tucks under the next.
+  float lipK = 0.1 / lip;                                    // crease falloffs follow the lip
   float ao = mix(0.62, 1.0, smoothstep(0.0, 0.35, ft));
-  float crease = exp(-(1.0 - ft) * 16.0) * smoothstep(1.0, 0.94, ft);
-  float glint = exp(-(1.0 - ft) * 32.0) * smoothstep(1.0, 0.985, ft);
+  float crease = exp(-(1.0 - ft) * 16.0 * lipK) * smoothstep(1.0, 1.0 - 0.6 * lip, ft);
+  float glint = exp(-(1.0 - ft) * 32.0 * lipK) * smoothstep(1.0, 1.0 - 0.15 * lip, ft);
 
   // Cool fill light from the top left gives the object its own form.
   vec3 Lkey = normalize(vec3(-0.6, 0.55, 0.6));
@@ -165,8 +180,11 @@ void main() {
                      -0.10 + 0.18 * sin(t * 0.13 + 1.0));
   redPos.x -= (1.0 - intro) * 1.2;                           // slides in on load
   vec2 dl = p - redPos;
-  float reach = 2.35 + 0.10 * sin(t * 0.21);
-  float redI = 1.0 - smoothstep(0.55, reach, length(dl * vec2(0.85, 1.0)));
+  // The light's spread follows the viewport width so narrow screens still get
+  // the full red-to-blue falloff. It's soft, so this never reads as flicker.
+  float spread = clamp(aspect / 1.9, 0.35, 1.0);
+  float reach = (2.35 + 0.10 * sin(t * 0.21)) * spread;
+  float redI = 1.0 - smoothstep(0.55 * spread, reach, length(dl * vec2(0.85, 1.0)));
   vec3 Lred = normalize(vec3(-dl, 0.35));
   float difR = max(dot(n, Lred), 0.0);
   float specR = pow(max(dot(reflect(-Lred, nS), V), 0.0), 6.0);
@@ -225,7 +243,11 @@ function compile(gl, type, src) {
 
 export function createHeroShader(canvas, opts = {}) {
   const o = {
-    center: [0.05, 0.55],
+    breakpoints: [
+      [1200, 900, 1.00, 0.98],
+      [768,  760, 0.74, 0.86],
+      [0,    620, 0.42, 0.95],
+    ],
     bandWidth: 0.24,
     speed: 1,
     grain: 0.4,
@@ -257,10 +279,9 @@ export function createHeroShader(canvas, opts = {}) {
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
   const u = {};
-  ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx']
+  ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx', 'uUnit']
     .forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
 
-  gl.uniform2f(u.uCenter, o.center[0], o.center[1]);
   gl.uniform1f(u.uBand, o.bandWidth);
   gl.uniform1f(u.uGrain, o.grain);
 
@@ -294,6 +315,10 @@ export function createHeroShader(canvas, opts = {}) {
       gl.viewport(0, 0, w, h);
     }
     gl.uniform2f(u.uRes, w, h);
+    const vw = canvas.clientWidth;
+    const bp = o.breakpoints.find(([min]) => vw >= min) || o.breakpoints[o.breakpoints.length - 1];
+    gl.uniform1f(u.uUnit, bp[1] * dpr);
+    gl.uniform2f(u.uCenter, bp[2], bp[3]);
     gl.uniform1f(u.uPx, dpr);
   }
   const start = performance.now();
