@@ -296,21 +296,36 @@ export function createHeroShader(canvas, opts = {}) {
     gl.uniform2f(u.uRes, w, h);
     gl.uniform1f(u.uPx, dpr);
   }
-  const ro = new ResizeObserver(resize);
+  const start = performance.now();
+  let last = start;
+  let clock = 0;
+  let intro = reduceMotion ? 1 : 0;
+  let raf = 0;
+  let visible = true;
+
+  // Draw one frame from the current state without advancing time.
+  function draw() {
+    gl.uniform1f(u.uTime, clock);
+    gl.uniform2f(u.uMouse, cur.x, cur.y);
+    gl.uniform1f(u.uHover, cur.hover);
+    gl.uniform1f(u.uIntro, intro);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // Changing canvas.width/height clears the drawing buffer. If we wait for the
+  // next animation frame to redraw, the browser can composite that empty
+  // buffer first, which shows as a black flash while resizing. ResizeObserver
+  // callbacks run after layout but before paint, so redrawing right here means
+  // a cleared buffer is never shown.
+  const ro = new ResizeObserver(() => { resize(); draw(); });
   ro.observe(canvas);
   resize();
 
-  let visible = true;
   const io = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     if (visible) schedule();
   });
   io.observe(canvas);
-
-  const start = performance.now();
-  let last = start;
-  let clock = 0;
-  let raf = 0;
 
   function schedule() {
     if (!raf) raf = requestAnimationFrame(frame);
@@ -330,13 +345,9 @@ export function createHeroShader(canvas, opts = {}) {
     cur.hover += (target.hover - cur.hover) * kHover;
 
     const introT = reduceMotion ? 1 : Math.min((now - start) / 2400, 1);
-    const intro = 1 - Math.pow(1 - introT, 4); // easeOutQuart
+    intro = 1 - Math.pow(1 - introT, 4); // easeOutQuart
 
-    gl.uniform1f(u.uTime, clock);
-    gl.uniform2f(u.uMouse, cur.x, cur.y);
-    gl.uniform1f(u.uHover, cur.hover);
-    gl.uniform1f(u.uIntro, intro);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    draw();
 
     if (visible && !document.hidden) schedule();
   }

@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
   <style>
     *, *::before, *::after { box-sizing: border-box; }
-    html, body { margin: 0; background: #0b0b10; color: #fff; }
+    html, body { margin: 0; background: #c41e3a; color: #fff; }
     body { font-family: Inter, system-ui, -apple-system, sans-serif; }
 
     .hero {
@@ -26,6 +26,9 @@
       height: 100%;
       display: block;
       z-index: -1;
+      /* Close match to the shader's colors, so any frame the GPU hasn't drawn
+         yet (first load, resize, context reset) never shows as black. */
+      background: linear-gradient(112deg, #d9213a 0%, #c41e3a 38%, #5a2f9c 62%, #1f55d0 82%, #3f8fb0 100%);
     }
     /* Shown only if WebGL is unavailable. */
     .hero__canvas.hero-shader--fallback {
