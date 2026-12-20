@@ -72,6 +72,7 @@ createHeroShader(canvas, {
   bandWidth: 0.24, // width of one fold, in geometry units
   maxDpr: 2,       // caps the pixel ratio. Lower it to 1.5 for weaker GPUs.
   palette: 'gsv-red', // 'gsv-red', 'red-violet', 'blue-violet', or a custom object (see below)
+  ratio: 1.067,    // fold scale step (see Fold scale)
   breakpoints: [   // [minViewportWidth, cssPixelsPerUnit, centerX, centerY], largest first
     [1200, 900, 1.00, 0.98],
     [768,  760, 0.74, 0.86],
@@ -81,6 +82,22 @@ createHeroShader(canvas, {
 ```
 
 About `breakpoints`: the rings are drawn at a fixed pixel size and don't scale while the window resizes, so they don't flicker. They only rescale when the viewport width crosses one of these breakpoints. `cssPixelsPerUnit` sets how large the rings are. `centerX` and `centerY` place the ring center relative to the middle of the viewport, measured in the same units (positive values are up and to the right).
+
+## Fold scale
+
+Each fold is a fixed ratio wider than the one inside it (a geometric progression). We judge size by proportion, so a constant ratio reads as an even, steady step. It works the same way as a modular type scale. The fold crossing the middle of the screen keeps its width (`bandWidth`) at every ratio.
+
+| Ratio | Name | Outermost vs innermost visible fold |
+| --- | --- | --- |
+| `1.067` (default) | Minor second | about 1.7× |
+| `1.1` | | about 2.1× |
+| `1.125` | Major second | about 2.6× |
+
+```js
+hero.setRatio(1.125); // animates to the new spacing
+```
+
+Any value works. `1` makes every fold the same width. The presets are exported as `RATIOS`.
 
 ## Colorways
 
@@ -125,6 +142,7 @@ Add `?tool` to the demo URL (https://brwndo.github.io/gsv-sports-hero/?tool) to 
 
 - Text: hides or shows the nav and hero copy
 - Color: the three colorway presets
+- Scale: the three fold ratios
 - Export: HD (1920×1080), 4K (3840×2160) or 6K (6144×3456), with a Download PNG button
 
 Without `?tool`, the page loads only the hero. To use the tool on another page:

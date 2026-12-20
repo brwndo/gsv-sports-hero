@@ -8,7 +8,8 @@
  *   // hero.destroy() to clean up
  *
  * Options (all optional):
- *   bandWidth  number  width of one fold, in geometry units
+ *   bandWidth  number  width of the fold at the viewport center, in geometry units
+ *   ratio      number  scale step between neighboring folds (see RATIOS), 1 = all equal
  *   breakpoints array  [[minViewportWidth, cssPixelsPerUnit, centerX, centerY], ...]
  *                      largest first. Geometry is a fixed pixel size and the ring
  *                      center a fixed offset from the viewport center (in units);
@@ -18,8 +19,17 @@
  *   maxDpr     number  device pixel ratio cap
  *   palette    string|object  a key of PALETTES or a custom palette object
  *
- * Returns { setPalette(nameOrObject), exportImage({ width, height }), destroy() }
+ * Returns { setPalette(nameOrObject), setRatio(k), exportImage({ width, height }), destroy() }
  */
+
+// Fold scale ratios. Each fold is k times wider than the one inside it, so the
+// steps read as even (we judge size by proportion). Named after the matching
+// musical intervals, as in modular type scales.
+export const RATIOS = [
+  { value: 1.067, label: 'Minor second' },
+  { value: 1.1, label: '1.1' },
+  { value: 1.125, label: 'Major second' },
+];
 
 // Colorways. Every color is linear 0..1 RGB.
 //   teal / blue  the folded object itself (inner rings / outer rings)
@@ -60,7 +70,8 @@ uniform float uHover;     // 0..1, eased pointer presence
 uniform float uIntro;     // 0..1, eased load-in
 uniform vec2  uCenter;    // ring center, offset from viewport center, in units
 uniform float uUnit;      // device pixels per geometry unit (fixed per breakpoint)
-uniform float uBand;
+uniform float uBand;     // fold width at the viewport center
+uniform float uRatio;    // each fold is this many times wider than the one inside it
 uniform float uGrain;
 uniform float uPx;      // device pixel ratio
 uniform vec2  uOffset;  // tile origin in pixels (for tiled high-res export)
@@ -155,8 +166,19 @@ void main() {
        + 0.006 * sin(ang * 4.0 - r * 1.9 - t * 0.17);
 
   float rr = r + wob;
-  float warped = rr + 0.05 * sin(rr * 5.3);                  // uneven fold widths
-  float f = warped / uBand;
+  // Geometric fold widths: fold n+1 is uRatio times wider than fold n.
+  // Measured from the ring that crosses the viewport center (rRef), where the
+  // fold width is uBand. Summing the series gives the radius of ring n:
+  //   r(n) = rRef + uBand * (k^n - 1) / (k - 1)
+  // and inverting it gives the (fractional) ring index for any radius:
+  //   n(r) = log(1 + (r - rRef) * (k - 1) / uBand) / log(k)
+  // The local fold width is then uBand + (r - rRef) * (k - 1).
+  float k = uRatio;
+  float rRef = length(uCenter);
+  float localW = max(uBand + (rr - rRef) * (k - 1.0), 0.02);
+  float f = abs(k - 1.0) < 1e-4
+    ? (rr - rRef) / uBand
+    : log(max(1.0 + (rr - rRef) * (k - 1.0) / uBand, 1e-4)) / log(k);
 
   // Fold thickness: along a diagonal through the middle of the viewport
   // (bottom left to top right) each crease is thin; toward the top and bottom
@@ -176,7 +198,7 @@ void main() {
   float e = 0.004;
   float h0 = foldHeight(ft, lip);
   float h1 = foldHeight(fract(fc + e), lip);
-  float slope = (h1 - h0) / (e * uBand);                     // dh / dr
+  float slope = (h1 - h0) / (e * localW);                     // dh / dr
   float relief = 0.06;
 
   // Surface grain: a static micro-texture baked into the material. It tilts
@@ -195,7 +217,7 @@ void main() {
 
   // ---- Material: the folded object itself is a cool blue that eases to teal
   // toward the ring center. Shadows stay blue.
-  float x = clamp((mix(r, (id + 0.5) * uBand, 0.25) - 0.45) / 2.2, 0.0, 1.0);
+  float x = clamp((r - 0.45) / 2.2, 0.0, 1.0);
   vec3 albedo = mix(uTeal, uBlue, smoothstep(0.0, 0.35, x));
   albedo *= 1.0 + gA * uGrain * 0.3;
   vec3 shadowBlue = uShadow;
@@ -292,6 +314,7 @@ export function createHeroShader(canvas, opts = {}) {
     grain: 0.4,
     maxDpr: 2,
     palette: 'gsv-red',
+    ratio: 1.067,
     ...opts,
   };
 
@@ -326,10 +349,12 @@ export function createHeroShader(canvas, opts = {}) {
 
   const u = {};
   ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx', 'uUnit',
-   'uOffset', 'uTeal', 'uBlue', 'uShadow', 'uLight', 'uGlow', 'uWash']
+   'uOffset', 'uRatio', 'uTeal', 'uBlue', 'uShadow', 'uLight', 'uGlow', 'uWash']
     .forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
 
   gl.uniform1f(u.uBand, o.bandWidth);
+  let ratioCur = o.ratio;
+  let ratioTarget = o.ratio;
   gl.uniform1f(u.uGrain, o.grain);
   gl.uniform2f(u.uOffset, 0, 0);
 
@@ -399,6 +424,7 @@ export function createHeroShader(canvas, opts = {}) {
   // Draw one frame from the current state without advancing time.
   function draw() {
     uploadPalette();
+    gl.uniform1f(u.uRatio, ratioCur);
     gl.uniform1f(u.uTime, clock);
     gl.uniform2f(u.uMouse, cur.x, cur.y);
     gl.uniform1f(u.uHover, cur.hover);
@@ -438,6 +464,7 @@ export function createHeroShader(canvas, opts = {}) {
     cur.y += (target.y - cur.y) * kPos;
     cur.hover += (target.hover - cur.hover) * kHover;
 
+    ratioCur += (ratioTarget - ratioCur) * (reduceMotion ? 1 : 1 - Math.pow(0.0005, dt));
     const kPal = reduceMotion ? 1 : 1 - Math.pow(0.0005, dt); // ~0.6s crossfade
     PALETTE_KEYS.forEach((k) => {
       for (let i = 0; i < 3; i++) palCur[k][i] += (palTarget[k][i] - palCur[k][i]) * kPal;
@@ -468,6 +495,8 @@ export function createHeroShader(canvas, opts = {}) {
 
     // Finish any colorway crossfade so the export shows the chosen colors.
     PALETTE_KEYS.forEach((key) => { palCur[key] = palTarget[key].slice(); });
+    ratioCur = ratioTarget;
+    gl.uniform1f(u.uRatio, ratioCur);
 
     const maxVp = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
     const tile = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE), maxVp[0], maxVp[1]);
@@ -536,6 +565,7 @@ export function createHeroShader(canvas, opts = {}) {
 
   return {
     setPalette(pal) { setPaletteTarget(pal, reduceMotion); schedule(); },
+    setRatio(k) { ratioTarget = k; if (reduceMotion) ratioCur = k; schedule(); },
     exportImage,
     destroy() {
       cancelAnimationFrame(raf);

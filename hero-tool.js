@@ -11,7 +11,7 @@
  *   mountHeroTool(hero, { textSelector: '.nav, .hero__content' });
  */
 
-import { PALETTES } from './hero-shader.js';
+import { PALETTES, RATIOS } from './hero-shader.js';
 
 const SIZES = [
   { id: 'hd', label: 'HD', width: 1920, height: 1080 },
@@ -49,7 +49,7 @@ const CSS = `
 .ht-swatch[aria-checked="true"] { border-color: #fff; }
 .ht-seg { display: flex; background: rgba(255,255,255,.1); border-radius: 9px; padding: 2px; }
 .ht-seg button { border: 0; background: none; color: rgba(255,255,255,.75); font: inherit;
-  padding: 5px 10px; border-radius: 7px; cursor: pointer; }
+  padding: 5px 9px; border-radius: 7px; cursor: pointer; }
 .ht-seg button[aria-checked="true"] { background: rgba(255,255,255,.9); color: #111; }
 .ht-dl { border: 0; border-radius: 10px; background: #fff; color: #111; font: inherit; font-weight: 600;
   padding: 10px; cursor: pointer; }
@@ -66,12 +66,12 @@ const ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke
 
 const toCss = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;
 
-export function mountHeroTool(hero, { textSelector = '.nav, .hero__content', palette = 'gsv-red' } = {}) {
+export function mountHeroTool(hero, { textSelector = '.nav, .hero__content', palette = 'gsv-red', ratio = 1.067 } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
 
-  const state = { text: true, palette, size: SIZES[1] };
+  const state = { text: true, palette, ratio, size: SIZES[1] };
 
   const root = document.createElement('div');
   root.className = 'ht-root';
@@ -84,6 +84,10 @@ export function mountHeroTool(hero, { textSelector = '.nav, .hero__content', pal
       <div class="ht-row">
         <span class="ht-label">Color</span>
         <div class="ht-swatches" id="ht-colors" role="radiogroup" aria-label="Colorway"></div>
+      </div>
+      <div class="ht-row">
+        <span class="ht-label">Scale</span>
+        <div class="ht-seg" id="ht-ratios" role="radiogroup" aria-label="Fold scale ratio"></div>
       </div>
       <div class="ht-row">
         <span class="ht-label">Export</span>
@@ -131,6 +135,19 @@ export function mountHeroTool(hero, { textSelector = '.nav, .hero__content', pal
     hero.setPalette(state.palette);
   });
 
+  // Fold scale ratio.
+  const ratios = $('ht-ratios');
+  ratios.innerHTML = RATIOS.map((r) => `
+    <button role="radio" data-v="${r.value}" aria-checked="${r.value === state.ratio}"
+      title="${r.label}: each fold ${r.value}× the one inside it">${r.value}</button>`).join('');
+  ratios.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.ratio = Number(b.dataset.v);
+    ratios.querySelectorAll('button').forEach((s) => s.setAttribute('aria-checked', String(s === b)));
+    hero.setRatio(state.ratio);
+  });
+
   // Export size.
   const sizes = $('ht-sizes');
   sizes.innerHTML = SIZES.map((s) => `
@@ -156,7 +173,7 @@ export function mountHeroTool(hero, { textSelector = '.nav, .hero__content', pal
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `gsv-hero-${state.palette}-${width}x${height}.png`;
+      a.download = `gsv-hero-${state.palette}-k${state.ratio}-${width}x${height}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
