@@ -16,6 +16,7 @@ Live demo: https://brwndo.github.io/gsv-sports-hero/
 | --- | --- |
 | `hero-shader.js` | The shader and its runtime. This is the only file you need. |
 | `index.html` | A demo page with the full hero layout (nav, headline, copy). Use it as a reference. |
+| `hero-tool.js` | Optional design tool: text toggle, colorways and PNG export. Not needed on production sites. |
 
 ## Install
 
@@ -70,6 +71,7 @@ createHeroShader(canvas, {
   grain: 0.4,      // surface grain strength. 0 turns it off.
   bandWidth: 0.24, // width of one fold, in geometry units
   maxDpr: 2,       // caps the pixel ratio. Lower it to 1.5 for weaker GPUs.
+  palette: 'gsv-red', // 'gsv-red', 'red-violet', 'blue-violet', or a custom object (see below)
   breakpoints: [   // [minViewportWidth, cssPixelsPerUnit, centerX, centerY], largest first
     [1200, 900, 1.00, 0.98],
     [768,  760, 0.74, 0.86],
@@ -79,6 +81,62 @@ createHeroShader(canvas, {
 ```
 
 About `breakpoints`: the rings are drawn at a fixed pixel size and don't scale while the window resizes, so they don't flicker. They only rescale when the viewport width crosses one of these breakpoints. `cssPixelsPerUnit` sets how large the rings are. `centerX` and `centerY` place the ring center relative to the middle of the viewport, measured in the same units (positive values are up and to the right).
+
+## Colorways
+
+There are three built-in presets, exported as `PALETTES` from `hero-shader.js`:
+
+| Key | Look |
+| --- | --- |
+| `gsv-red` | The default: blue/teal object, red light |
+| `red-violet` | Violet object, crimson light |
+| `blue-violet` | Blue object, violet light |
+
+Switch at runtime with a short crossfade:
+
+```js
+hero.setPalette('blue-violet');
+```
+
+For a custom colorway, pass an object with the same keys. Each value is an `[r, g, b]` array from 0 to 1:
+
+```js
+hero.setPalette({
+  teal: [0.36, 0.72, 0.68],   // object, inner rings
+  blue: [0.10, 0.36, 0.86],   // object, outer rings
+  shadow: [0.07, 0.13, 0.50], // creases and shadowed faces
+  light: [0.93, 0.10, 0.14],  // the moving light
+  glow: [0.98, 0.42, 0.52],   // brightest part of the light
+  wash: [0.98, 0.62, 0.72],   // soft bloom in the top-left corner
+});
+```
+
+## Exporting images
+
+`hero.exportImage({ width, height })` renders the current frame at that size and returns a PNG `Blob`. It only draws the shader, so page text and UI never appear in it. The composition matches a 1920px-wide desktop view, scaled up to the size you ask for. Large sizes are rendered in tiles, so GPU size limits don't cap them.
+
+```js
+const blob = await hero.exportImage({ width: 3840, height: 2160 });
+```
+
+## Design tool
+
+Add `?tool` to the demo URL (https://brwndo.github.io/gsv-sports-hero/?tool) to get a small control button in the bottom-right corner. It opens a panel with:
+
+- Text: hides or shows the nav and hero copy
+- Color: the three colorway presets
+- Export: HD (1920×1080), 4K (3840×2160) or 6K (6144×3456), with a Download PNG button
+
+Without `?tool`, the page loads only the hero. To use the tool on another page:
+
+```js
+import { mountHeroTool } from './hero-tool.js';
+mountHeroTool(hero, { textSelector: '.nav, .hero__content' });
+```
+
+`textSelector` lists the elements the Text toggle hides.
+
+A 6K PNG is about 40 MB. iPhone and iPad Safari limit how big a canvas can be, so on those devices 6K may fail with a message. Use a desktop browser for 6K.
 
 ## Cleanup
 
@@ -138,7 +196,7 @@ If you load the file from a different domain than the site, the host has to send
 
 The visual settings live in the shader string at the top of `hero-shader.js`, and each one has a comment:
 
-- Object colors: `teal`, `blue` and `shadowBlue` in the Material section.
-- Red light: `red`, `rose`, and its position and reach (`redPos`, `reach`).
+- Colors: use the `PALETTES` object or `setPalette()` (see Colorways).
+- Light position and reach: `redPos` and `reach`.
 - Fold shape: `foldHeight()` and `relief`.
 - Crease thickness across the diagonal: `lip`.
