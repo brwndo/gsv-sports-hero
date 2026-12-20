@@ -120,7 +120,12 @@
 
   <script type="module">
     import { createHeroShader } from './hero-shader.js';
-    createHeroShader(document.querySelector('.hero__canvas'));
+    const hero = createHeroShader(document.querySelector('.hero__canvas'));
+
+    // Add ?tool to the URL for text, colorway and export controls.
+    if (new URLSearchParams(location.search).has('tool')) {
+      import('./hero-tool.js').then(({ mountHeroTool }) => mountHeroTool(hero));
+    }
   </script>
 </body>
 </html>

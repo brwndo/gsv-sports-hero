@@ -16,7 +16,34 @@
  *   speed      number  global animation speed multiplier
  *   grain      number  surface grain strength, baked into the material (0 to disable)
  *   maxDpr     number  device pixel ratio cap
+ *   palette    string|object  a key of PALETTES or a custom palette object
+ *
+ * Returns { setPalette(nameOrObject), exportImage({ width, height }), destroy() }
  */
+
+// Colorways. Every color is linear 0..1 RGB.
+//   teal / blue  the folded object itself (inner rings / outer rings)
+//   shadow       color in the creases and shadowed faces
+//   light / glow the moving light that sweeps color over the object
+//   wash         soft bloom in the top-left corner
+export const PALETTES = {
+  'gsv-red': {
+    label: 'GSV Red',
+    teal: [0.36, 0.72, 0.68], blue: [0.10, 0.36, 0.86], shadow: [0.07, 0.13, 0.50],
+    light: [0.93, 0.10, 0.14], glow: [0.98, 0.42, 0.52], wash: [0.98, 0.62, 0.72],
+  },
+  'red-violet': {
+    label: 'Red Violet',
+    teal: [0.60, 0.42, 0.84], blue: [0.36, 0.16, 0.68], shadow: [0.17, 0.06, 0.38],
+    light: [0.90, 0.08, 0.26], glow: [0.98, 0.40, 0.66], wash: [0.98, 0.60, 0.82],
+  },
+  'blue-violet': {
+    label: 'Blue Violet',
+    teal: [0.42, 0.66, 0.96], blue: [0.12, 0.26, 0.80], shadow: [0.05, 0.08, 0.36],
+    light: [0.50, 0.18, 0.86], glow: [0.78, 0.52, 0.98], wash: [0.80, 0.70, 1.00],
+  },
+};
+const PALETTE_KEYS = ['teal', 'blue', 'shadow', 'light', 'glow', 'wash'];
 
 const VERT = `
 attribute vec2 aPos;
@@ -36,6 +63,13 @@ uniform float uUnit;      // device pixels per geometry unit (fixed per breakpoi
 uniform float uBand;
 uniform float uGrain;
 uniform float uPx;      // device pixel ratio
+uniform vec2  uOffset;  // tile origin in pixels (for tiled high-res export)
+uniform vec3  uTeal;
+uniform vec3  uBlue;
+uniform vec3  uShadow;
+uniform vec3  uLight;
+uniform vec3  uGlow;
+uniform vec3  uWash;
 
 const float PI = 3.14159265;
 
@@ -88,7 +122,8 @@ void main() {
   // rescales them, so fine creases don't shimmer while you drag.
   float aspect = uRes.x / uUnit;                             // viewport width, in units
   float zoom = uRes.y / uUnit;                               // viewport height, in units
-  vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uUnit;           // y up
+  vec2 frag = gl_FragCoord.xy + uOffset;
+  vec2 p = (frag - 0.5 * uRes) / uUnit;           // y up
   vec2 m = (uMouse - 0.5) * vec2(aspect, zoom);              // pointer in same space
 
   float t = uTime;
@@ -140,7 +175,7 @@ void main() {
 
   // Surface grain: a static micro-texture baked into the material. It tilts
   // the normal per grain, so it only shows where light catches the surface.
-  vec2 gp = gl_FragCoord.xy / (uPx * 0.75);                  // grain cells, 0.75 CSS px
+  vec2 gp = frag / (uPx * 0.75);                  // grain cells, 0.75 CSS px
   vec2 gF = vec2(hash(gp), hash(gp + 37.17)) - 0.5;
   vec2 gC = vec2(hash(floor(gp / 2.0) + 11.3), hash(floor(gp / 2.0) + 71.9)) - 0.5;
   vec2 gN = gF * 0.7 + gC * 0.5;
@@ -155,11 +190,9 @@ void main() {
   // ---- Material: the folded object itself is a cool blue that eases to teal
   // toward the ring center. Shadows stay blue.
   float x = clamp((mix(r, (id + 0.5) * uBand, 0.25) - 0.45) / 2.2, 0.0, 1.0);
-  vec3 teal = vec3(0.36, 0.72, 0.68);
-  vec3 blue = vec3(0.10, 0.36, 0.86);
-  vec3 albedo = mix(teal, blue, smoothstep(0.0, 0.35, x));
+  vec3 albedo = mix(uTeal, uBlue, smoothstep(0.0, 0.35, x));
   albedo *= 1.0 + gA * uGrain * 0.3;
-  vec3 shadowBlue = vec3(0.07, 0.13, 0.50);
+  vec3 shadowBlue = uShadow;
 
   // Occlusion where one fold tucks under the next.
   float lipK = 0.1 / lip;                                    // crease falloffs follow the lip
@@ -203,8 +236,8 @@ void main() {
   warm = clamp(warm, 0.0, 1.0);
   warm = warm * warm * (3.0 - 2.0 * warm);
 
-  vec3 red  = vec3(0.93, 0.10, 0.14);
-  vec3 rose = vec3(0.98, 0.42, 0.52);
+  vec3 red  = uLight;
+  vec3 rose = uGlow;
   vec3 lit = mix(red, rose, smoothstep(1.0, 1.5, redI * (0.5 + difR))) * (0.84 + 0.18 * difR);
   vec3 col = mix(obj, lit, warm);
 
@@ -212,7 +245,7 @@ void main() {
   col *= exposure;
 
   // Highlights: warm on red-lit areas, cool on the bare blue.
-  vec3 hiTint = mix(vec3(0.70, 0.92, 1.0), vec3(1.0, 0.80, 0.86), warm);
+  vec3 hiTint = mix(mix(uTeal, vec3(1.0), 0.6), mix(uGlow, vec3(1.0), 0.6), warm);
   float topLeft = smoothstep(-0.2, 0.9, -p.x / aspect * 1.2 + p.y * 0.6 + 0.3);
   col += hiTint * (specK * 0.08 + crease * 0.07) * exposure;
   col += hiTint * (specR * redI * 0.12 + crease * redI * 0.08 + glint * redI * topLeft * 0.12);
@@ -220,7 +253,7 @@ void main() {
 
   // Soft pink bloom where the light source is closest (top-left corner).
   float corner = smoothstep(0.55, 1.25, length((p - vec2(-0.5 * aspect, 0.5 * zoom)) * vec2(0.9, 1.2)));
-  col = mix(col, vec3(0.98, 0.62, 0.72), (1.0 - corner) * 0.22 * exposure);
+  col = mix(col, uWash, (1.0 - corner) * 0.22 * exposure);
 
   // Fade in.
   col *= smoothstep(0.0, 0.5, intro);
@@ -252,14 +285,21 @@ export function createHeroShader(canvas, opts = {}) {
     speed: 1,
     grain: 0.4,
     maxDpr: 2,
+    palette: 'gsv-red',
     ...opts,
   };
+
+  const resolvePalette = (pal) => (typeof pal === 'string' ? PALETTES[pal] : pal) || PALETTES['gsv-red'];
 
   const gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: false })
           || canvas.getContext('experimental-webgl');
   if (!gl) {
     canvas.classList.add('hero-shader--fallback');
-    return { destroy() {} };
+    return {
+      setPalette() {},
+      exportImage: () => Promise.reject(new Error('WebGL is not available')),
+      destroy() {},
+    };
   }
 
   const prog = gl.createProgram();
@@ -279,11 +319,33 @@ export function createHeroShader(canvas, opts = {}) {
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
   const u = {};
-  ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx', 'uUnit']
+  ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx', 'uUnit',
+   'uOffset', 'uTeal', 'uBlue', 'uShadow', 'uLight', 'uGlow', 'uWash']
     .forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
 
   gl.uniform1f(u.uBand, o.bandWidth);
   gl.uniform1f(u.uGrain, o.grain);
+  gl.uniform2f(u.uOffset, 0, 0);
+
+  // Colorway state. Switching crossfades from the current colors to the target.
+  const palTarget = {};
+  const palCur = {};
+  function setPaletteTarget(pal, instant) {
+    const src = resolvePalette(pal);
+    PALETTE_KEYS.forEach((k) => {
+      palTarget[k] = src[k].slice();
+      if (instant || !palCur[k]) palCur[k] = src[k].slice();
+    });
+  }
+  setPaletteTarget(o.palette, true);
+  function uploadPalette() {
+    gl.uniform3fv(u.uTeal, palCur.teal);
+    gl.uniform3fv(u.uBlue, palCur.blue);
+    gl.uniform3fv(u.uShadow, palCur.shadow);
+    gl.uniform3fv(u.uLight, palCur.light);
+    gl.uniform3fv(u.uGlow, palCur.glow);
+    gl.uniform3fv(u.uWash, palCur.wash);
+  }
 
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -330,6 +392,7 @@ export function createHeroShader(canvas, opts = {}) {
 
   // Draw one frame from the current state without advancing time.
   function draw() {
+    uploadPalette();
     gl.uniform1f(u.uTime, clock);
     gl.uniform2f(u.uMouse, cur.x, cur.y);
     gl.uniform1f(u.uHover, cur.hover);
@@ -369,6 +432,11 @@ export function createHeroShader(canvas, opts = {}) {
     cur.y += (target.y - cur.y) * kPos;
     cur.hover += (target.hover - cur.hover) * kHover;
 
+    const kPal = reduceMotion ? 1 : 1 - Math.pow(0.0005, dt); // ~0.6s crossfade
+    PALETTE_KEYS.forEach((k) => {
+      for (let i = 0; i < 3; i++) palCur[k][i] += (palTarget[k][i] - palCur[k][i]) * kPal;
+    });
+
     const introT = reduceMotion ? 1 : Math.min((now - start) / 2400, 1);
     intro = 1 - Math.pow(1 - introT, 4); // easeOutQuart
 
@@ -382,7 +450,87 @@ export function createHeroShader(canvas, opts = {}) {
 
   schedule();
 
+  // Render the current frame at any resolution, without text or UI (it only
+  // ever draws the shader). The composition matches what a 1920px-wide desktop
+  // viewport shows, scaled up. Large sizes are drawn in tiles into an offscreen
+  // framebuffer, so the visible canvas never changes size and GPU size limits
+  // don't cap the export.
+  function exportImage({ width = 1920, height = 1080, type = 'image/png', quality } = {}) {
+    const refW = 1920;
+    const k = width / refW;
+    const bp = o.breakpoints.find(([min]) => refW >= min) || o.breakpoints[0];
+
+    // Finish any colorway crossfade so the export shows the chosen colors.
+    PALETTE_KEYS.forEach((key) => { palCur[key] = palTarget[key].slice(); });
+
+    const maxVp = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const tile = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE), maxVp[0], maxVp[1]);
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, tile, tile, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    const ctx = out.getContext('2d');
+
+    try {
+      if (!ctx) throw new Error('This browser cannot create a ' + width + 'x' + height + ' image.');
+      uploadPalette();
+      gl.uniform2f(u.uRes, width, height);
+      gl.uniform1f(u.uUnit, bp[1] * k);
+      gl.uniform2f(u.uCenter, bp[2], bp[3]);
+      gl.uniform1f(u.uPx, k);
+      gl.uniform1f(u.uTime, clock);
+      gl.uniform2f(u.uMouse, cur.x, cur.y);
+      gl.uniform1f(u.uHover, cur.hover);
+      gl.uniform1f(u.uIntro, 1);
+
+      for (let ty = 0; ty < height; ty += tile) {
+        for (let tx = 0; tx < width; tx += tile) {
+          const tw = Math.min(tile, width - tx);
+          const th = Math.min(tile, height - ty);
+          gl.viewport(0, 0, tw, th);
+          gl.uniform2f(u.uOffset, tx, ty);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          const px = new Uint8Array(tw * th * 4);
+          gl.readPixels(0, 0, tw, th, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          // WebGL rows run bottom-up; canvas rows run top-down.
+          const img = ctx.createImageData(tw, th);
+          const row = tw * 4;
+          for (let y = 0; y < th; y++) {
+            img.data.set(px.subarray((th - 1 - y) * row, (th - y) * row), y * row);
+          }
+          ctx.putImageData(img, tx, height - ty - th);
+        }
+      }
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fbo);
+      gl.deleteTexture(tex);
+      gl.uniform2f(u.uOffset, 0, 0);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      resize();
+      draw();
+    }
+
+    return new Promise((resolve, reject) => {
+      out.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('This browser could not encode a ' + width + 'x' + height + ' image.'));
+      }, type, quality);
+    });
+  }
+
   return {
+    setPalette(pal) { setPaletteTarget(pal, reduceMotion); schedule(); },
+    exportImage,
     destroy() {
       cancelAnimationFrame(raf);
       ro.disconnect();
