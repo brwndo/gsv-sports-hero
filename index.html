@@ -4,13 +4,23 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>GSV Sports — The Future of Play</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="preload" href="assets/fonts/ABCGravity-Compressed-Trial.otf" as="font" type="font/otf" crossorigin />
+  <link rel="preload" href="assets/fonts/GTFGoodSansTRIAL-Regular.otf" as="font" type="font/otf" crossorigin />
   <style>
+    @font-face {
+      font-family: "ABC Gravity Compressed";
+      src: url("assets/fonts/ABCGravity-Compressed-Trial.otf") format("opentype");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "GT Good Sans";
+      src: url("assets/fonts/GTFGoodSansTRIAL-Regular.otf") format("opentype");
+      font-weight: 400;
+      font-display: swap;
+    }
     *, *::before, *::after { box-sizing: border-box; }
     html, body { margin: 0; background: #c41e3a; color: #fff; }
-    body { font-family: Inter, system-ui, -apple-system, sans-serif; }
+    body { font-family: "GT Good Sans", system-ui, -apple-system, sans-serif; }
 
     .hero {
       position: relative;
@@ -45,7 +55,8 @@
       letter-spacing: 0.04em;
       text-transform: uppercase;
     }
-    .nav__logo { font-weight: 500; line-height: 0.95; font-size: 20px; }
+    .nav__logo { display: block; line-height: 0; }
+    .nav__logo img { height: 44px; width: auto; display: block; }
     .nav__links { display: flex; gap: 60px; }
     .nav a { color: #fff; text-decoration: none; }
     .nav__cta {
@@ -69,9 +80,9 @@
     .hero__content > * { pointer-events: auto; }
     h1 {
       margin: 0;
-      font-family: Anton, Impact, sans-serif;
+      font-family: "ABC Gravity Compressed", Impact, sans-serif;
       font-weight: 400;
-      font-size: clamp(48px, 7.4vw, 112px);
+      font-size: clamp(56px, 8.4vw, 128px);
       line-height: 1;
       letter-spacing: -0.02em;
       text-transform: uppercase;
@@ -102,7 +113,7 @@
     <canvas class="hero__canvas" aria-hidden="true"></canvas>
 
     <nav class="nav">
-      <div class="nav__logo">GSV<br />SPORTS</div>
+      <a class="nav__logo" href="#"><img src="assets/sport-lockup.svg" alt="GSV Sports" /></a>
       <div class="nav__links">
         <a href="#">Partner with us</a>
         <a href="#">Leadership council</a>
