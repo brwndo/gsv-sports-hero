@@ -145,9 +145,11 @@ void main() {
   float ang = atan(d.y, d.x);
 
   // Fixed organic wobble so the circles don't look compass-drawn.
-  float wob = 0.030 * sin(ang * 3.0 + r * 1.7)
-            + 0.018 * sin(ang * 5.0 + r * 3.1)
-            + 0.030 * (noise(vec2(ang * 2.2, r * 1.3)) - 0.5);
+  // Kept small: the varying crease thickness already adds organic character,
+  // and a stronger wobble makes the rings read as bent.
+  float wob = 0.010 * sin(ang * 3.0 + r * 1.7)
+            + 0.006 * sin(ang * 5.0 + r * 3.1)
+            + 0.010 * (noise(vec2(ang * 2.2, r * 1.3)) - 0.5);
   // Subtle slow sway so the rings feel alive without competing with the light.
   wob += 0.010 * sin(ang * 2.0 + r * 2.3 + t * 0.22)
        + 0.006 * sin(ang * 4.0 - r * 1.9 - t * 0.17);
@@ -163,13 +165,17 @@ void main() {
   vec2 lineN = vec2(-0.460, 0.888);                          // normal to the line
   float lineD = dot(p - lineP, lineN);
   float lip = mix(0.05, 0.11, smoothstep(0.0, 0.6, abs(lineD)));
-  float id = floor(f);
-  float ft = fract(f);
+  // Center each crease on a fixed radius. The crease thickens and thins
+  // symmetrically around that circle, so the rings stay perfectly round
+  // instead of the crease edge drifting in and out along each ring.
+  float fc = f + 0.5 * lip;
+  float id = floor(fc);
+  float ft = fract(fc);
 
   // Fold surface normal from the fold profile, along the radial direction.
   float e = 0.004;
   float h0 = foldHeight(ft, lip);
-  float h1 = foldHeight(fract(f + e), lip);
+  float h1 = foldHeight(fract(fc + e), lip);
   float slope = (h1 - h0) / (e * uBand);                     // dh / dr
   float relief = 0.06;
 
