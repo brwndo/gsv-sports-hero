@@ -1,0 +1,144 @@
+# GSV Sports hero shader
+
+An animated background for the GSV Sports hero. It renders folded concentric rings lit by a moving red light, and it responds to the pointer.
+
+Live demo: https://brwndo.github.io/gsv-sports-hero/
+
+## Stack
+
+- Plain JavaScript (an ES module) and raw WebGL 1, with one GLSL fragment shader.
+- No dependencies, no framework and no build step. The whole effect is `hero-shader.js` (about 13 KB unminified).
+- It runs in every current browser (Chrome, Safari, Firefox and Edge, on desktop and mobile).
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `hero-shader.js` | The shader and its runtime. This is the only file you need. |
+| `index.html` | A demo page with the full hero layout (nav, headline, copy). Use it as a reference. |
+
+## Install
+
+### 1. Add a canvas behind your hero content
+
+```html
+<section class="hero">
+  <canvas class="hero__canvas" aria-hidden="true"></canvas>
+  <!-- your hero content -->
+</section>
+```
+
+```css
+.hero {
+  position: relative;
+  min-height: 100vh;
+  overflow: hidden;
+  isolation: isolate;
+}
+.hero__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: -1;
+  /* Shown before the first frame draws, and if WebGL is unavailable. */
+  background: linear-gradient(112deg, #d9213a 0%, #c41e3a 38%, #5a2f9c 62%, #1f55d0 82%, #3f8fb0 100%);
+}
+```
+
+The canvas fills its parent, so size the hero section and the shader follows.
+
+### 2. Start the shader
+
+```html
+<script type="module">
+  import { createHeroShader } from '/path/to/hero-shader.js';
+  createHeroShader(document.querySelector('.hero__canvas'));
+</script>
+```
+
+It has to be loaded as a module (`type="module"`), and the page has to be served over http(s). Opening the HTML file directly from disk won't work. For local testing, run `npx serve` in the folder.
+
+## Options
+
+Pass an options object as the second argument. Every option is optional.
+
+```js
+createHeroShader(canvas, {
+  speed: 1,        // animation speed multiplier. 0 freezes the motion.
+  grain: 0.4,      // surface grain strength. 0 turns it off.
+  bandWidth: 0.24, // width of one fold, in geometry units
+  maxDpr: 2,       // caps the pixel ratio. Lower it to 1.5 for weaker GPUs.
+  breakpoints: [   // [minViewportWidth, cssPixelsPerUnit, centerX, centerY], largest first
+    [1200, 900, 1.00, 0.98],
+    [768,  760, 0.74, 0.86],
+    [0,    620, 0.42, 0.95],
+  ],
+});
+```
+
+About `breakpoints`: the rings are drawn at a fixed pixel size and don't scale while the window resizes, so they don't flicker. They only rescale when the viewport width crosses one of these breakpoints. `cssPixelsPerUnit` sets how large the rings are. `centerX` and `centerY` place the ring center relative to the middle of the viewport, measured in the same units (positive values are up and to the right).
+
+## Cleanup
+
+`createHeroShader` returns an object with a `destroy()` method. It stops the animation and removes every listener and GPU resource. Call it when the hero leaves the page in a single-page app.
+
+```js
+const hero = createHeroShader(canvas);
+// later
+hero.destroy();
+```
+
+## Built-in behavior
+
+- Pointer: a soft light follows the cursor, and the rings shift with a slight parallax. It listens on `window`, so content layered over the canvas doesn't block it.
+- Reduced motion: if the visitor has `prefers-reduced-motion` turned on, the effect renders one still frame and doesn't animate.
+- Performance: rendering pauses when the hero is scrolled offscreen or the tab is hidden. It's a single full-screen draw per frame.
+- No WebGL: the canvas gets the class `hero-shader--fallback` and nothing else runs, so the CSS gradient above shows instead.
+
+## Framework notes
+
+React or Next.js. The module touches `window`, so only start it in an effect on the client:
+
+```jsx
+import { useEffect, useRef } from 'react';
+import { createHeroShader } from './hero-shader.js';
+
+export function HeroCanvas() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const hero = createHeroShader(ref.current);
+    return () => hero.destroy();
+  }, []);
+  return <canvas ref={ref} className="hero__canvas" aria-hidden="true" />;
+}
+```
+
+In Next.js, put this in a client component (`'use client'`).
+
+Vue and Svelte work the same way: create the shader when the component mounts and call `destroy()` when it unmounts.
+
+Webflow, WordPress and other CMS sites:
+
+1. Upload `hero-shader.js` somewhere it can be served over https, such as your CDN, the site's asset host, or this repo's Pages URL (`https://brwndo.github.io/gsv-sports-hero/hero-shader.js`).
+2. Add an Embed element inside the hero section containing `<canvas class="hero__canvas" aria-hidden="true"></canvas>`. Give the section `position: relative` and the canvas the CSS above.
+3. In the page's custom code (before `</body>`), add:
+
+```html
+<script type="module">
+  import { createHeroShader } from 'https://YOUR-HOST/hero-shader.js';
+  createHeroShader(document.querySelector('.hero__canvas'));
+</script>
+```
+
+If you load the file from a different domain than the site, the host has to send CORS headers. GitHub Pages and most CDNs already do.
+
+## Changing the look
+
+The visual settings live in the shader string at the top of `hero-shader.js`, and each one has a comment:
+
+- Object colors: `teal`, `blue` and `shadowBlue` in the Material section.
+- Red light: `red`, `rose`, and its position and reach (`redPos`, `reach`).
+- Fold shape: `foldHeight()` and `relief`.
+- Crease thickness across the diagonal: `lip`.
