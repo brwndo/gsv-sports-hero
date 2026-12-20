@@ -138,14 +138,14 @@ const blob = await hero.exportImage({ width: 3840, height: 2160 });
 
 ## Design tool
 
-Add `?tool` to the demo URL (https://brwndo.github.io/gsv-sports-hero/?tool) to get a small control button in the bottom-right corner. It opens a panel with:
+The demo page (https://brwndo.github.io/gsv-sports-hero/) has a small control button in the bottom-right corner. It opens a panel with:
 
 - Text: hides or shows the nav and hero copy
 - Color: the three colorway presets
 - Scale: the three fold ratios
 - Export: HD (1920×1080), 4K (3840×2160) or 6K (6144×3456), with a Download PNG button
 
-Without `?tool`, the page loads only the hero. To use the tool on another page:
+To use the tool on another page (leave it off production sites):
 
 ```js
 import { mountHeroTool } from './hero-tool.js';
