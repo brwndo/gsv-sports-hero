@@ -7,7 +7,7 @@ Live demo: https://brwndo.github.io/gsv-sports-hero/
 ## Stack
 
 - Plain JavaScript (an ES module) and raw WebGL 1, with one GLSL fragment shader.
-- No dependencies, no framework and no build step. The whole effect is `hero-shader.js` (about 13 KB unminified).
+- No dependencies, no framework and no build step. The whole effect is `hero-shader.js` (about 15 KB unminified).
 - It runs in every current browser (Chrome, Safari, Firefox and Edge, on desktop and mobile).
 
 ## Files
