@@ -4,6 +4,8 @@ An animated background for the GSV Sports hero. It renders folded concentric rin
 
 Live demo: https://brwndo.github.io/gsv-sports-hero/
 
+Homepage redesign using this shader: https://brwndo.github.io/gsv-sports-hero/homepage/ (source in [`homepage/`](homepage/))
+
 ## Stack
 
 - Plain JavaScript (an ES module) and raw WebGL 1, with one GLSL fragment shader.
