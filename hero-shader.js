@@ -18,8 +18,16 @@
  *   grain      number  surface grain strength, baked into the material (0 to disable)
  *   maxDpr     number  device pixel ratio cap
  *   palette    string|object  a key of PALETTES or a custom palette object
+ *   drift      number  how far the light wanders over the rings, 0 (almost still) to 1
+ *   vivid      number  0: lit object with shadows, 1: saturated color wash that climbs the creases
+ *   low        number  how low the light sits, 0 (high, short shadows) to 1 (raking, long shadows)
+ *   enter      number  how far the rings travel inward on load, in geometry units (0 = off)
  *
- * Returns { setPalette(nameOrObject), setRatio(k), exportImage({ width, height }), destroy() }
+ * Reveal: each fold can turn transparent, one after another, to
+ * show whatever sits behind the canvas. See setReveal() at the bottom.
+ *
+ * Returns { setReveal(settings), setPalette(nameOrObject), setRatio(k), setLook({ drift, low, vivid }),
+ *           exportImage({ width, height }), destroy() }
  */
 
 // Fold scale ratios. Each fold is k times wider than the one inside it, so the
@@ -68,6 +76,11 @@ uniform float uTime;
 uniform vec2  uMouse;     // smoothed pointer, 0..1, y up
 uniform float uHover;     // 0..1, eased pointer presence
 uniform float uIntro;     // 0..1, eased load-in
+uniform float uEnter;     // 0..1, time through the rings' move on load
+uniform float uTravel;    // how far the rings move on load, in units
+uniform float uVivid;     // 0..1, how much of the saturated color wash to use
+uniform float uLow;       // 0..1, how low the light sits
+uniform float uDrift;     // 0..1, how far the light wanders
 uniform vec2  uCenter;    // ring center, offset from viewport center, in units
 uniform float uUnit;      // device pixels per geometry unit (fixed per breakpoint)
 uniform float uBand;     // fold width at the viewport center
@@ -81,6 +94,12 @@ uniform vec3  uShadow;
 uniform vec3  uLight;
 uniform vec3  uGlow;
 uniform vec3  uWash;
+
+// Reveal: how far each fold on screen has opened, 0..1.
+#define FOLDS 32
+uniform float uFolds[FOLDS];
+uniform float uFirst;     // ring index stored in uFolds[0]
+uniform float uFlip;      // 0: folds open from their inner edge, 1: from their outer edge
 
 const float PI = 3.14159265;
 
@@ -114,6 +133,18 @@ vec3 palette(float x) {
   return c;
 }
 
+// The color wash, from cool (0) to the hottest point of the light (1).
+vec3 wash(float w) {
+  vec3 c = mix(vec3(0.20, 0.58, 0.82), vec3(0.02, 0.38, 0.88), smoothstep(-0.62, -0.10, w));
+  c = mix(c, vec3(0.16, 0.27, 0.74), smoothstep(0.08, 0.26, w));
+  c = mix(c, vec3(0.50, 0.15, 0.47), smoothstep(0.24, 0.42, w));
+  c = mix(c, vec3(0.80, 0.06, 0.21), smoothstep(0.38, 0.54, w));
+  c = mix(c, vec3(1.00, 0.04, 0.03), smoothstep(0.52, 0.76, w)); // close to Victory Red, #FF1301
+  c = mix(c, vec3(1.00, 0.24, 0.35), smoothstep(0.92, 1.12, w));
+  c = mix(c, vec3(1.00, 0.60, 0.78), smoothstep(1.06, 1.36, w));
+  return c;
+}
+
 // Height of one fold across its width (t: 0..1).
 // A long rise and a short drop, so the rings stack like overlapping pleats.
 // lip: how much of the fold width the crease (the drop) takes up.
@@ -124,6 +155,14 @@ float foldHeight(float t, float lip) {
   rise = mix(rise, rise * rise * (3.0 - 2.0 * rise), 0.25);
   float drop = 1.0 - smoothstep(edge, 1.0, t);
   return rise * drop;
+}
+
+// Distance past the opening edge, in units. Positive is open, negative is still covered.
+// t: position across the fold, 0..1. width: the fold's width.
+float opened(float fold, float t, float width) {
+  if (fold <= 0.0) return -1.0;
+  if (fold >= 1.0) return 1.0;
+  return (uFlip > 0.5 ? t - (1.0 - fold) : fold - t) * width;
 }
 
 void main() {
@@ -165,7 +204,10 @@ void main() {
   wob += 0.010 * sin(ang * 2.0 + r * 2.3 + t * 0.22)
        + 0.006 * sin(ang * 4.0 - r * 1.9 - t * 0.17);
 
-  float rr = r + wob;
+  // On load the rings close in on their center, inner ones first. The delay grows
+  // gradually with the radius, so neighboring rings never cross.
+  float settle = clamp(uEnter * 1.5 - 0.5 * clamp(r / 2.6, 0.0, 1.0), 0.0, 1.0);
+  float rr = r + wob - uTravel * pow(1.0 - settle, 3.0);
   // Geometric fold widths: fold n+1 is uRatio times wider than fold n.
   // Measured from the ring that crosses the viewport center (rRef), where the
   // fold width is uBand. Summing the series gives the radius of ring n:
@@ -194,10 +236,26 @@ void main() {
   float id = floor(fc);
   float ft = fract(fc);
 
+  // ---- Reveal: is this pixel's fold open here?
+  float at = id - uFirst;
+  float side = ft < 0.5 ? -1.0 : 1.0;                        // nearest neighboring fold
+  float fold = 0.0, beside = 0.0;
+  for (int i = 0; i < FOLDS; i++) {
+    if (abs(float(i) - at) < 0.5) fold = uFolds[i];
+    if (abs(float(i) - at - side) < 0.5) beside = uFolds[i];
+  }
+  float px = 1.0 / uUnit;
+  float cover = 1.0 - smoothstep(-0.7 * px, 0.7 * px, opened(fold, ft, localW));
+  float coverBeside = 1.0 - smoothstep(-0.7 * px, 0.7 * px, opened(beside, step(side, 0.0), localW));
+  // Smooth the boundary with the neighboring fold, which may be open when this one isn't.
+  float edgeDist = min(ft, 1.0 - ft) * localW;
+  cover = mix(cover, coverBeside, 0.5 * (1.0 - smoothstep(0.0, 1.4 * px, edgeDist)));
+  // The pleat keeps its position and shading. The opening only masks it, like a wipe.
+
   // Fold surface normal from the fold profile, along the radial direction.
   float e = 0.004;
   float h0 = foldHeight(ft, lip);
-  float h1 = foldHeight(fract(fc + e), lip);
+  float h1 = foldHeight(min(ft + e, 1.0), lip);
   float slope = (h1 - h0) / (e * localW);                     // dh / dr
   float relief = 0.06;
 
@@ -224,12 +282,15 @@ void main() {
 
   // Occlusion where one fold tucks under the next.
   float lipK = 0.1 / lip;                                    // crease falloffs follow the lip
-  float ao = mix(0.62, 1.0, smoothstep(0.0, 0.35, ft));
+  // The lower the light, the further that shadow reaches across the next fold.
+  float reachS = mix(0.35, 1.05, uLow) * (1.0 + 0.10 * uDrift * sin(t * 0.33));
+  float shade = smoothstep(0.0, reachS, ft);
+  float ao = mix(mix(0.62, 0.30, uLow), 1.0, shade);
   float crease = exp(-(1.0 - ft) * 16.0 * lipK) * smoothstep(1.0, 1.0 - 0.6 * lip, ft);
   float glint = exp(-(1.0 - ft) * 32.0 * lipK) * smoothstep(1.0, 1.0 - 0.15 * lip, ft);
 
   // Cool fill light from the top left gives the object its own form.
-  vec3 Lkey = normalize(vec3(-0.6, 0.55, 0.6));
+  vec3 Lkey = normalize(vec3(-0.6, 0.55, mix(0.6, 0.3, uLow)));
   float difK = max(dot(n, Lkey), 0.0);
   float specK = pow(max(dot(reflect(-Lkey, nS), V), 0.0), 5.0);
   vec3 obj = mix(shadowBlue, albedo, clamp((0.45 + 0.6 * difK) * ao, 0.0, 1.0));
@@ -239,6 +300,8 @@ void main() {
   // breathes slowly; the folds never move.
   vec2 redPos = vec2(-0.78 * aspect + 0.10 * aspect * sin(t * 0.09),
                      -0.10 + 0.18 * sin(t * 0.13 + 1.0));
+  // The wider path: about 15 seconds a cycle, with x and y out of step so it doesn't repeat visibly.
+  redPos += uDrift * vec2(0.13 * aspect * sin(t * 0.42), 0.34 * clamp(aspect / 1.9, 0.35, 1.0) * sin(t * 0.33));
   redPos.x -= (1.0 - intro) * 1.2;                           // slides in on load
   vec2 dl = p - redPos;
   // The light's spread follows the viewport width so narrow screens still get
@@ -246,7 +309,7 @@ void main() {
   float spread = clamp(aspect / 1.9, 0.35, 1.0);
   float reach = (2.35 + 0.10 * sin(t * 0.21)) * spread;
   float redI = 1.0 - smoothstep(0.55 * spread, reach, length(dl * vec2(0.85, 1.0)));
-  vec3 Lred = normalize(vec3(-dl, 0.35));
+  vec3 Lred = normalize(vec3(-dl, mix(0.35, 0.18, uLow)));
   float difR = max(dot(n, Lred), 0.0);
   float specR = pow(max(dot(reflect(-Lred, nS), V), 0.0), 6.0);
 
@@ -267,6 +330,8 @@ void main() {
   vec3 red  = uLight;
   vec3 rose = uGlow;
   vec3 lit = mix(red, rose, smoothstep(1.0, 1.5, redI * (0.5 + difR))) * (0.84 + 0.18 * difR);
+  // The shadow also crosses the red, turning it violet rather than brown.
+  lit = mix(lit, mix(lit * 0.72, uShadow * 1.15, 0.42), (1.0 - shade) * uLow);
   vec3 col = mix(obj, lit, warm);
 
   float exposure = mix(0.55, 1.0, intro);
@@ -279,14 +344,48 @@ void main() {
   col += hiTint * (specR * redI * 0.12 + crease * redI * 0.08 + glint * redI * topLeft * 0.12);
   col += hiTint * (specP * ptrFall * 0.14 + crease * ptrFall * 0.08);
 
+  // A soft glint that travels back and forth along the ring edges.
+  float along = ang + 2.45 + 0.55 * sin(t * 0.37 + 0.6);
+  float sheen = uDrift * exp(-along * along * 14.0) * exposure;
+  col += hiTint * sheen * (crease * 0.20 + specK * 0.10 + 0.025 * ao);
+
+  // ---- Color wash: one value, w, picks the color. It falls off with distance from
+  // the light, dips in each fold's shadow, and leaks far along both sides of every
+  // crease, which pulls the colors into long points.
+  // The light sits low on the left, so the points climb up and to the right.
+  vec2 hot = vec2(-0.60 * aspect, -0.40 * zoom)
+           + uDrift * vec2(0.09 * aspect * sin(t * 0.42), 0.10 * zoom * sin(t * 0.33))
+           - vec2((1.0 - intro) * 0.8, 0.0);
+  float away = length((p - hot) * vec2(0.95, 0.80)) / mix(0.47, 1.0, clamp((aspect - 0.6) / 1.0, 0.0, 1.0));
+  float base = 1.14 - 0.70 * away;
+  float thin = 0.08 / lip;
+  float leak = 0.42 * exp(-(1.0 - ft) * 6.0 * thin) + 0.24 * exp(-ft * 15.0 * thin);
+  // The pointer carries its own light: it heats the color under it and climbs the creases too.
+  // It stops short of pale pink, so white text stays readable.
+  float strength = mix(0.55, 1.0, smoothstep(-0.2, 0.45, base));
+  float pool = exp(-dot(dm, dm) * 6.5) * uHover;
+  float carried = min(pool * (0.50 + 0.5 * leak), max(0.0, 1.0 - base - leak * strength));
+  float dip = 0.34 * uLow;
+  float w = base + leak * strength - dip * (1.0 - shade)
+          + carried + sheen * (0.04 + 0.16 * crease);
+  // Blend across the crease, one pixel wide, so the edge stays smooth.
+  float across = base + carried + strength * (ft < 0.5 ? 0.42 : 0.24) - (ft < 0.5 ? 0.0 : dip);
+  vec3 vivid = mix(wash(w), wash(across), 0.5 * (1.0 - smoothstep(0.0, 1.5 * px, edgeDist)));
+  vivid *= (1.0 + (gA + gC.x) * uGrain * 0.10);
+  // The crease itself is a fine bright line where the light is strongest.
+  vivid = mix(vivid, vec3(1.0, 0.66, 0.82), 0.55 * exp(-edgeDist * 130.0) * smoothstep(0.45, 0.95, base));
+  col = mix(col, vivid * exposure, uVivid);
+
   // Soft pink bloom where the light source is closest (top-left corner).
   float corner = smoothstep(0.55, 1.25, length((p - vec2(-0.5 * aspect, 0.5 * zoom)) * vec2(0.9, 1.2)));
-  col = mix(col, uWash, (1.0 - corner) * 0.22 * exposure);
+  col = mix(col, uWash, (1.0 - corner) * 0.22 * exposure * (1.0 - uVivid));
 
   // Fade in.
   col *= smoothstep(0.0, 0.5, intro);
 
-  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  // Color is multiplied by coverage, so an open pixel is exactly zero in every channel.
+  // Otherwise browsers that blend it as premultiplied (Safari) add the hidden rings to the video.
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0) * cover, cover);
 }
 `;
 
@@ -315,17 +414,24 @@ export function createHeroShader(canvas, opts = {}) {
     maxDpr: 2,
     palette: 'gsv-red',
     ratio: 1.067,
+    drift: 0,
+    low: 0,
+    vivid: 0,
+    enter: 0,
     ...opts,
   };
 
   const resolvePalette = (pal) => (typeof pal === 'string' ? PALETTES[pal] : pal) || PALETTES['gsv-red'];
 
-  const gl = canvas.getContext('webgl', { antialias: false, premultipliedAlpha: false })
-          || canvas.getContext('experimental-webgl');
+  const gl = canvas.getContext('webgl', { antialias: false })
+          || canvas.getContext('experimental-webgl', { antialias: false });
   if (!gl) {
     canvas.classList.add('hero-shader--fallback');
     return {
+      setReveal() {},
       setPalette() {},
+      setRatio() {},
+      setLook() {},
       exportImage: () => Promise.reject(new Error('WebGL is not available')),
       destroy() {},
     };
@@ -349,7 +455,8 @@ export function createHeroShader(canvas, opts = {}) {
 
   const u = {};
   ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx', 'uUnit',
-   'uOffset', 'uRatio', 'uTeal', 'uBlue', 'uShadow', 'uLight', 'uGlow', 'uWash']
+   'uOffset', 'uRatio', 'uTeal', 'uBlue', 'uShadow', 'uLight', 'uGlow', 'uWash',
+   'uFolds', 'uFirst', 'uFlip', 'uEnter', 'uTravel', 'uDrift', 'uLow', 'uVivid']
     .forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
 
   gl.uniform1f(u.uBand, o.bandWidth);
@@ -357,6 +464,10 @@ export function createHeroShader(canvas, opts = {}) {
   let ratioTarget = o.ratio;
   gl.uniform1f(u.uGrain, o.grain);
   gl.uniform2f(u.uOffset, 0, 0);
+  gl.uniform1f(u.uDrift, o.drift);
+  gl.uniform1f(u.uLow, o.low);
+  gl.uniform1f(u.uVivid, o.vivid);
+  gl.uniform1f(u.uTravel, o.enter);
 
   // Colorway state. Switching crossfades from the current colors to the target.
   const palTarget = {};
@@ -378,6 +489,59 @@ export function createHeroShader(canvas, opts = {}) {
     gl.uniform3fv(u.uWash, palCur.wash);
   }
 
+  // ---- Reveal
+  const FOLDS = 32;
+  const reveal = {
+    progress: 0,     // 0 covered .. 1 fully open
+    from: 'outside', // which fold opens first: 'outside' or 'inside'
+    flip: false,     // open each fold in the opposite direction
+    overlap: 0.65,   // 0: one fold at a time .. 1: all together
+  };
+  const foldData = new Float32Array(FOLDS);
+  let folds = null; // measured for the current size
+
+  // Which folds are on screen.
+  function measureFolds() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    const [, unit, cx, cy] = o.breakpoints.find(([min]) => w >= min) || o.breakpoints[o.breakpoints.length - 1];
+    const k = ratioCur, rRef = Math.hypot(cx, cy);
+    const seen = new Map();
+    const N = 90, pad = 0.05; // sampled slightly past the edges, to allow for sway and parallax
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+      const sx = (i / N - 0.5) * (1 + 2 * pad), sy = (j / N - 0.5) * (1 + 2 * pad);
+      const x = sx * w / unit, dx = x - cx, dy = sy * h / unit - cy;
+      const off = Math.hypot(dx, dy) - rRef;
+      const f = Math.abs(k - 1) < 1e-4 ? off / o.bandWidth
+        : Math.log(Math.max(1 + off * (k - 1) / o.bandWidth, 1e-4)) / Math.log(k);
+      const id = Math.floor(f + 0.04);
+      if (!seen.has(id)) seen.set(id, 0);
+      if (Math.abs(sx) <= 0.5 && Math.abs(sy) <= 0.5) seen.set(id, seen.get(id) + 1);
+    }
+    const ids = [...seen.keys()].sort((a, b) => a - b);
+    // Slivers in the corners share their neighbor's timing, so no scroll is spent on them.
+    const timed = ids.filter((id) => seen.get(id) > N * N * 0.006);
+    folds = { first: ids[0] - 1, last: ids[ids.length - 1] + 1, min: timed[0], count: timed.length };
+  }
+
+  function uploadReveal() {
+    if (!folds) measureFolds();
+    const { first, last, min, count } = folds;
+    const step = 1 - reveal.overlap;
+    const total = (count - 1) * step + 1;
+    foldData.fill(0);
+    for (let i = 0; i < FOLDS && first + i <= last; i++) {
+      const id = first + i;
+      let turn = Math.min(count - 1, Math.max(0, id - min));
+      if (reveal.from === 'outside') turn = count - 1 - turn;
+      const q = Math.min(1, Math.max(0, reveal.progress * total - turn * step));
+      // Finishes at speed, so a thin line of ring doesn't linger.
+      foldData[i] = reveal.progress >= 1 ? 1 : Math.min(1, q * q * (3 - 2 * q) * 1.05);
+    }
+    gl.uniform1fv(u.uFolds, foldData);
+    gl.uniform1f(u.uFirst, first);
+    gl.uniform1f(u.uFlip, reveal.flip ? 1 : 0);
+  }
+
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Pointer state, eased every frame for the slow, weighty follow Raycast has.
@@ -390,6 +554,9 @@ export function createHeroShader(canvas, opts = {}) {
     target.y = 1 - (e.clientY - rect.top) / rect.height;
     const inside = target.x >= 0 && target.x <= 1 && target.y >= 0 && target.y <= 1;
     target.hover = inside ? 1 : 0;
+    // Stop at the section's edge, so a cursor elsewhere on the page can't stretch the rings.
+    target.x = Math.min(1, Math.max(0, target.x));
+    target.y = Math.min(1, Math.max(0, target.y));
   }
   function onLeave() { target.hover = 0; }
 
@@ -413,22 +580,27 @@ export function createHeroShader(canvas, opts = {}) {
     gl.uniform1f(u.uUnit, bp[1] * dpr);
     gl.uniform2f(u.uCenter, bp[2], bp[3]);
     gl.uniform1f(u.uPx, dpr);
+    folds = null;
   }
-  const start = performance.now();
-  let last = start;
+  let start = 0; // the first frame, so a slow page load doesn't skip the intro
+  let last = performance.now();
   let clock = 0;
   let intro = reduceMotion ? 1 : 0;
+  let enter = intro;
+  let seen = 0; // when enough of it is first on screen, so the rings move in where people can see them
   let raf = 0;
   let visible = true;
 
   // Draw one frame from the current state without advancing time.
   function draw() {
     uploadPalette();
+    uploadReveal();
     gl.uniform1f(u.uRatio, ratioCur);
     gl.uniform1f(u.uTime, clock);
     gl.uniform2f(u.uMouse, cur.x, cur.y);
     gl.uniform1f(u.uHover, cur.hover);
     gl.uniform1f(u.uIntro, intro);
+    gl.uniform1f(u.uEnter, enter);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -443,8 +615,11 @@ export function createHeroShader(canvas, opts = {}) {
 
   const io = new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
+    // Further down the page: skip the fade from black and wait fully lit.
+    if (!visible && !seen && intro < 1) { start = -1e6; intro = 1; draw(); }
+    if (entry.intersectionRatio >= 0.3) seen ||= performance.now();
     if (visible) schedule();
-  });
+  }, { threshold: [0, 0.3] });
   io.observe(canvas);
 
   function schedule() {
@@ -470,12 +645,15 @@ export function createHeroShader(canvas, opts = {}) {
       for (let i = 0; i < 3; i++) palCur[k][i] += (palTarget[k][i] - palCur[k][i]) * kPal;
     });
 
+    start ||= now;
+    enter = reduceMotion ? 1 : seen ? Math.min(Math.max(now - Math.max(start, seen), 0) / 2600, 1) : 0;
     const introT = reduceMotion ? 1 : Math.min((now - start) / 2400, 1);
     intro = 1 - Math.pow(1 - introT, 4); // easeOutQuart
 
     draw();
 
-    if (visible && !document.hidden) schedule();
+    // Rests once it is off screen or fully open.
+    if (visible && !document.hidden && reveal.progress < 1) schedule();
   }
 
   function onVisibility() { if (!document.hidden) { last = performance.now(); schedule(); } }
@@ -526,6 +704,7 @@ export function createHeroShader(canvas, opts = {}) {
       gl.uniform2f(u.uMouse, cur.x, cur.y);
       gl.uniform1f(u.uHover, cur.hover);
       gl.uniform1f(u.uIntro, 1);
+      gl.uniform1f(u.uEnter, 1);
 
       for (let ty = 0; ty < height; ty += tile) {
         for (let tx = 0; tx < width; tx += tile) {
@@ -564,8 +743,19 @@ export function createHeroShader(canvas, opts = {}) {
   }
 
   return {
+    setReveal(next) {
+      Object.assign(reveal, next);
+      schedule();
+    },
     setPalette(pal) { setPaletteTarget(pal, reduceMotion); schedule(); },
-    setRatio(k) { ratioTarget = k; if (reduceMotion) ratioCur = k; schedule(); },
+    setRatio(k) { ratioTarget = ratioCur = k; folds = null; if (reduceMotion) ratioCur = k; schedule(); },
+    // Change the lighting live: any of drift, low and vivid (each 0..1).
+    setLook(next = {}) {
+      if (next.drift != null) gl.uniform1f(u.uDrift, (o.drift = next.drift));
+      if (next.low != null) gl.uniform1f(u.uLow, (o.low = next.low));
+      if (next.vivid != null) gl.uniform1f(u.uVivid, (o.vivid = next.vivid));
+      schedule();
+    },
     exportImage,
     destroy() {
       cancelAnimationFrame(raf);

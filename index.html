@@ -132,8 +132,11 @@
   <script type="module">
     import { createHeroShader } from './hero-shader.js';
     import { mountHeroTool } from './hero-tool.js';
-    const hero = createHeroShader(document.querySelector('.hero__canvas'));
-    mountHeroTool(hero); // text, colorway, scale and export controls
+    // Same look as the homepage hero: saturated color wash, low raking light
+    // with long shadows and a slow drift, and the rings sliding in on load.
+    const look = { drift: 1, enter: 0.16, low: 0.7, vivid: 1 };
+    const hero = createHeroShader(document.querySelector('.hero__canvas'), look);
+    mountHeroTool(hero, { look }); // text, colorway, scale, lighting and export controls
   </script>
 </body>
 </html>

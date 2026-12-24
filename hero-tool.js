@@ -29,7 +29,7 @@ const CSS = `
 .ht-btn:hover { background: rgba(12,12,24,.6); }
 .ht-btn[aria-expanded="true"] { transform: rotate(90deg); }
 .ht-btn:focus-visible, .ht-panel :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.ht-panel { position: absolute; right: 0; bottom: 56px; width: 244px; padding: 14px;
+.ht-panel { position: absolute; right: 0; bottom: 56px; width: 264px; padding: 14px;
   border-radius: 16px; border: 1px solid rgba(255,255,255,.16);
   background: rgba(12,12,24,.55); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   box-shadow: 0 18px 40px rgba(0,0,0,.25); display: grid; gap: 14px;
@@ -54,6 +54,9 @@ const CSS = `
 .ht-dl { border: 0; border-radius: 10px; background: #fff; color: #111; font: inherit; font-weight: 600;
   padding: 10px; cursor: pointer; }
 .ht-dl:disabled { opacity: .6; cursor: progress; }
+.ht-sliders { display: grid; gap: 10px; }
+.ht-slider { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 10px; }
+.ht-slider input { width: 100%; margin: 0; accent-color: #fff; height: 22px; cursor: pointer; }
 .ht-status { min-height: 1em; font-size: 12px; color: rgba(255,255,255,.7); }
 .ht-status:empty { display: none; }
 .ht-no-text { visibility: hidden !important; opacity: 0 !important; }
@@ -66,12 +69,17 @@ const ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke
 
 const toCss = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(',')})`;
 
-export function mountHeroTool(hero, { textSelector = '.nav, .hero__content', palette = 'gsv-red', ratio = 1.067 } = {}) {
+export function mountHeroTool(hero, {
+  textSelector = '.nav, .hero__content',
+  palette = 'gsv-red',
+  ratio = 1.067,
+  look = { drift: 1, low: 0.7, vivid: 1 },
+} = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
 
-  const state = { text: true, palette, ratio, size: SIZES[1] };
+  const state = { text: true, palette, ratio, look: { ...look }, size: SIZES[1] };
 
   const root = document.createElement('div');
   root.className = 'ht-root';
@@ -85,6 +93,7 @@ export function mountHeroTool(hero, { textSelector = '.nav, .hero__content', pal
         <span class="ht-label">Color</span>
         <div class="ht-swatches" id="ht-colors" role="radiogroup" aria-label="Colorway"></div>
       </div>
+      <div class="ht-sliders" id="ht-look"></div>
       <div class="ht-row">
         <span class="ht-label">Scale</span>
         <div class="ht-seg" id="ht-ratios" role="radiogroup" aria-label="Fold scale ratio"></div>
@@ -133,6 +142,25 @@ export function mountHeroTool(hero, { textSelector = '.nav, .hero__content', pal
     state.palette = b.dataset.key;
     colors.querySelectorAll('.ht-swatch').forEach((s) => s.setAttribute('aria-checked', String(s === b)));
     hero.setPalette(state.palette);
+  });
+
+  // Lighting: the same three settings the homepage hero uses.
+  const LOOK = [
+    { key: 'vivid', label: 'Color wash', hint: 'Lit object with shadows, to saturated color that climbs the creases' },
+    { key: 'low', label: 'Light height', hint: 'High light with short shadows, to low raking light with long shadows' },
+    { key: 'drift', label: 'Drift', hint: 'How far the light wanders' },
+  ];
+  const lookEl = $('ht-look');
+  lookEl.innerHTML = LOOK.map((l) => `
+    <label class="ht-slider" title="${l.hint}">
+      <span class="ht-label">${l.label}</span>
+      <input type="range" min="0" max="1" step="0.01" data-key="${l.key}" value="${state.look[l.key] ?? 0}" />
+    </label>`).join('');
+  lookEl.addEventListener('input', (e) => {
+    const key = e.target.dataset.key;
+    if (!key) return;
+    state.look[key] = Number(e.target.value);
+    hero.setLook({ [key]: state.look[key] });
   });
 
   // Fold scale ratio.

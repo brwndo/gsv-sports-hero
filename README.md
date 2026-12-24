@@ -75,6 +75,10 @@ createHeroShader(canvas, {
   maxDpr: 2,       // caps the pixel ratio. Lower it to 1.5 for weaker GPUs.
   palette: 'gsv-red', // 'gsv-red', 'red-violet', 'blue-violet', or a custom object (see below)
   ratio: 1.067,    // fold scale step (see Fold scale)
+  vivid: 0,        // color wash: 0 is the lit object, 1 is saturated color that climbs the creases
+  low: 0,          // light height: 1 is a low raking light from the left with long shadows
+  drift: 0,        // how far the light wanders over time
+  enter: 0,        // how far the rings slide in on load (the homepage uses 0.16)
   breakpoints: [   // [minViewportWidth, cssPixelsPerUnit, centerX, centerY], largest first
     [1200, 900, 1.00, 0.98],
     [768,  760, 0.74, 0.86],
@@ -84,6 +88,26 @@ createHeroShader(canvas, {
 ```
 
 About `breakpoints`: the rings are drawn at a fixed pixel size and don't scale while the window resizes, so they don't flicker. They only rescale when the viewport width crosses one of these breakpoints. `cssPixelsPerUnit` sets how large the rings are. `centerX` and `centerY` place the ring center relative to the middle of the viewport, measured in the same units (positive values are up and to the right).
+
+### The homepage look
+
+The GSV Sports homepage and the demo page both use:
+
+```js
+createHeroShader(canvas, { drift: 1, enter: 0.16, low: 0.7, vivid: 1 });
+```
+
+`vivid`, `low` and `drift` can be changed live with `hero.setLook({ vivid, low, drift })`.
+
+### Scroll reveal
+
+`hero.setReveal({ progress })` masks the rings open one at a time, for a hero that opens as the page scrolls. `progress` runs from 0 (hidden, transparent canvas) to 1 (fully open, the default). Other settings: `from: 'outside' | 'inside'` (which ring opens first), `flip` (reverse the sweep direction) and `overlap` (0.65 by default; how much each ring's turn overlaps the next).
+
+```js
+addEventListener('scroll', () => {
+  hero.setReveal({ progress: Math.min(1, scrollY / innerHeight) });
+}, { passive: true });
+```
 
 ## Fold scale
 
@@ -144,6 +168,7 @@ The demo page (https://brwndo.github.io/gsv-sports-hero/) has a small control bu
 
 - Text: hides or shows the nav and hero copy
 - Color: the three colorway presets
+- Color wash, Light height, Drift: sliders for the lighting (they start at the homepage look)
 - Scale: the three fold ratios
 - Export: HD (1920×1080), 4K (3840×2160) or 6K (6144×3456), with a Download PNG button
 
@@ -170,7 +195,8 @@ hero.destroy();
 
 ## Built-in behavior
 
-- Pointer: a soft light follows the cursor, and the rings shift with a slight parallax. It listens on `window`, so content layered over the canvas doesn't block it.
+- Intro: the rings fade up from dark and slide in (with `enter`) once the hero is on screen.
+- Pointer: a red light follows the cursor, and the rings shift with a slight parallax. It listens on `window`, so content layered over the canvas doesn't block it.
 - Reduced motion: if the visitor has `prefers-reduced-motion` turned on, the effect renders one still frame and doesn't animate.
 - Performance: rendering pauses when the hero is scrolled offscreen or the tab is hidden. It's a single full-screen draw per frame.
 - No WebGL: the canvas gets the class `hero-shader--fallback` and nothing else runs, so the CSS gradient above shows instead.
