@@ -79,6 +79,7 @@ createHeroShader(canvas, {
   low: 0,          // light height: 1 is a low raking light from the left with long shadows
   drift: 0,        // how far the light wanders over time
   enter: 0,        // how far the rings slide in on load (the homepage uses 0.16)
+  violet: false,   // force the blue-to-violet color wash whatever the palette
   breakpoints: [   // [minViewportWidth, cssPixelsPerUnit, centerX, centerY], largest first
     [1200, 900, 1.00, 0.98],
     [768,  760, 0.74, 0.86],
@@ -131,9 +132,9 @@ There are three built-in presets, exported as `PALETTES` from `hero-shader.js`:
 
 | Key | Look |
 | --- | --- |
-| `gsv-red` | The default: blue/teal object, red light |
-| `red-violet` | Violet object, crimson light |
-| `blue-violet` | Blue object, violet light |
+| `gsv-red` | The default: blue object with brand teal (#5CB8AD) on the inner rings, red light. Color wash runs blue to red. |
+| `red-violet` | Violet object, crimson light. Color wash runs blue to magenta. |
+| `blue-violet` | Blue object, violet light. Color wash runs blue to violet (the homepage's closing section). |
 
 Switch at runtime with a short crossfade:
 
@@ -141,7 +142,7 @@ Switch at runtime with a short crossfade:
 hero.setPalette('blue-violet');
 ```
 
-For a custom colorway, pass an object with the same keys. Each value is an `[r, g, b]` array from 0 to 1:
+For a custom colorway, pass an object with the same keys. Each color is an `[r, g, b]` array from 0 to 1:
 
 ```js
 hero.setPalette({
@@ -151,6 +152,7 @@ hero.setPalette({
   light: [0.93, 0.10, 0.14],  // the moving light
   glow: [0.98, 0.42, 0.52],   // brightest part of the light
   wash: [0.98, 0.62, 0.72],   // soft bloom in the top-left corner
+  violet: [0],                // color wash (vivid): 0 blue to red, 1 blue to violet, between blends
 });
 ```
 

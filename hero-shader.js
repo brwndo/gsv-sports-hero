@@ -20,6 +20,7 @@
  *   palette    string|object  a key of PALETTES or a custom palette object
  *   drift      number  how far the light wanders over the rings, 0 (almost still) to 1
  *   vivid      number  0: lit object with shadows, 1: saturated color wash that climbs the creases
+ *   violet     boolean force the blue-to-violet color wash, whatever the palette (palettes set their own)
  *   low        number  how low the light sits, 0 (high, short shadows) to 1 (raking, long shadows)
  *   enter      number  how far the rings travel inward on load, in geometry units (0 = off)
  *
@@ -40,28 +41,30 @@ export const RATIOS = [
 ];
 
 // Colorways. Every color is linear 0..1 RGB.
-//   teal / blue  the folded object itself (inner rings / outer rings)
+//   teal / blue  the folded object itself (inner rings / outer rings).
+//                GSV Red's teal is the brand teal, #5CB8AD, used only in these graphics.
 //   shadow       color in the creases and shadowed faces
 //   light / glow the moving light that sweeps color over the object
 //   wash         soft bloom in the top-left corner
+//   violet       the color wash (vivid): [0] runs blue to red, [1] blue to violet, between blends the two
 export const PALETTES = {
   'gsv-red': {
     label: 'GSV Red',
-    teal: [0.36, 0.72, 0.68], blue: [0.10, 0.36, 0.86], shadow: [0.07, 0.13, 0.50],
-    light: [0.93, 0.10, 0.14], glow: [0.98, 0.42, 0.52], wash: [0.98, 0.62, 0.72],
+    teal: [0.361, 0.722, 0.678], blue: [0.10, 0.36, 0.86], shadow: [0.07, 0.13, 0.50],
+    light: [0.93, 0.10, 0.14], glow: [0.98, 0.42, 0.52], wash: [0.98, 0.62, 0.72], violet: [0],
   },
   'red-violet': {
     label: 'Red Violet',
     teal: [0.60, 0.42, 0.84], blue: [0.36, 0.16, 0.68], shadow: [0.17, 0.06, 0.38],
-    light: [0.90, 0.08, 0.26], glow: [0.98, 0.40, 0.66], wash: [0.98, 0.60, 0.82],
+    light: [0.90, 0.08, 0.26], glow: [0.98, 0.40, 0.66], wash: [0.98, 0.60, 0.82], violet: [0.5],
   },
   'blue-violet': {
     label: 'Blue Violet',
     teal: [0.42, 0.66, 0.96], blue: [0.12, 0.26, 0.80], shadow: [0.05, 0.08, 0.36],
-    light: [0.50, 0.18, 0.86], glow: [0.78, 0.52, 0.98], wash: [0.80, 0.70, 1.00],
+    light: [0.50, 0.18, 0.86], glow: [0.78, 0.52, 0.98], wash: [0.80, 0.70, 1.00], violet: [1],
   },
 };
-const PALETTE_KEYS = ['teal', 'blue', 'shadow', 'light', 'glow', 'wash'];
+const PALETTE_KEYS = ['teal', 'blue', 'shadow', 'light', 'glow', 'wash', 'violet'];
 
 const VERT = `
 attribute vec2 aPos;
@@ -79,6 +82,7 @@ uniform float uIntro;     // 0..1, eased load-in
 uniform float uEnter;     // 0..1, time through the rings' move on load
 uniform float uTravel;    // how far the rings move on load, in units
 uniform float uVivid;     // 0..1, how much of the saturated color wash to use
+uniform float uViolet;    // 0: the wash runs blue to red, 1: blue to violet, between blends them
 uniform float uLow;       // 0..1, how low the light sits
 uniform float uDrift;     // 0..1, how far the light wanders
 uniform vec2  uCenter;    // ring center, offset from viewport center, in units
@@ -133,8 +137,20 @@ vec3 palette(float x) {
   return c;
 }
 
-// The color wash, from cool (0) to the hottest point of the light (1).
-vec3 wash(float w) {
+// The violet color wash, from cool (0) to the hottest point of the light (1).
+vec3 washViolet(float w) {
+  vec3 c = mix(vec3(0.35, 0.62, 0.95), vec3(0.10, 0.34, 0.86), smoothstep(-0.62, -0.10, w));
+  c = mix(c, vec3(0.14, 0.22, 0.74), smoothstep(0.08, 0.26, w));
+  c = mix(c, vec3(0.25, 0.16, 0.68), smoothstep(0.24, 0.42, w));
+  c = mix(c, vec3(0.37, 0.16, 0.74), smoothstep(0.38, 0.54, w));
+  c = mix(c, vec3(0.49, 0.20, 0.86), smoothstep(0.52, 0.76, w));
+  c = mix(c, vec3(0.64, 0.38, 0.95), smoothstep(0.92, 1.12, w));
+  c = mix(c, vec3(0.82, 0.68, 1.00), smoothstep(1.06, 1.36, w));
+  return c;
+}
+
+// The same wash, blue to red.
+vec3 washRed(float w) {
   vec3 c = mix(vec3(0.20, 0.58, 0.82), vec3(0.02, 0.38, 0.88), smoothstep(-0.62, -0.10, w));
   c = mix(c, vec3(0.16, 0.27, 0.74), smoothstep(0.08, 0.26, w));
   c = mix(c, vec3(0.50, 0.15, 0.47), smoothstep(0.24, 0.42, w));
@@ -143,6 +159,12 @@ vec3 wash(float w) {
   c = mix(c, vec3(1.00, 0.24, 0.35), smoothstep(0.92, 1.12, w));
   c = mix(c, vec3(1.00, 0.60, 0.78), smoothstep(1.06, 1.36, w));
   return c;
+}
+
+vec3 wash(float w) {
+  if (uViolet < 0.001) return washRed(w);
+  if (uViolet > 0.999) return washViolet(w);
+  return mix(washRed(w), washViolet(w), uViolet);
 }
 
 // Height of one fold across its width (t: 0..1).
@@ -371,9 +393,13 @@ void main() {
   // Blend across the crease, one pixel wide, so the edge stays smooth.
   float across = base + carried + strength * (ft < 0.5 ? 0.42 : 0.24) - (ft < 0.5 ? 0.0 : dip);
   vec3 vivid = mix(wash(w), wash(across), 0.5 * (1.0 - smoothstep(0.0, 1.5 * px, edgeDist)));
+  // Brand teal on the inner rings, top right, wherever the warm light doesn't reach.
+  // Shadows keep the blue, so the folds still read.
+  float inner = (1.0 - smoothstep(0.50, 1.20, r)) * (1.0 - uViolet);
+  vivid = mix(vivid, uTeal, inner * (1.0 - smoothstep(0.05, 0.40, w)) * mix(0.35, 1.0, shade));
   vivid *= (1.0 + (gA + gC.x) * uGrain * 0.10);
   // The crease itself is a fine bright line where the light is strongest.
-  vivid = mix(vivid, vec3(1.0, 0.66, 0.82), 0.55 * exp(-edgeDist * 130.0) * smoothstep(0.45, 0.95, base));
+  vivid = mix(vivid, mix(vec3(1.0, 0.66, 0.82), vec3(0.86, 0.74, 1.0), uViolet), 0.55 * exp(-edgeDist * 130.0) * smoothstep(0.45, 0.95, base));
   col = mix(col, vivid * exposure, uVivid);
 
   // Soft pink bloom where the light source is closest (top-left corner).
@@ -417,6 +443,7 @@ export function createHeroShader(canvas, opts = {}) {
     drift: 0,
     low: 0,
     vivid: 0,
+    violet: false,
     enter: 0,
     ...opts,
   };
@@ -456,7 +483,7 @@ export function createHeroShader(canvas, opts = {}) {
   const u = {};
   ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx', 'uUnit',
    'uOffset', 'uRatio', 'uTeal', 'uBlue', 'uShadow', 'uLight', 'uGlow', 'uWash',
-   'uFolds', 'uFirst', 'uFlip', 'uEnter', 'uTravel', 'uDrift', 'uLow', 'uVivid']
+   'uFolds', 'uFirst', 'uFlip', 'uEnter', 'uTravel', 'uDrift', 'uLow', 'uVivid', 'uViolet']
     .forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
 
   gl.uniform1f(u.uBand, o.bandWidth);
@@ -475,8 +502,8 @@ export function createHeroShader(canvas, opts = {}) {
   function setPaletteTarget(pal, instant) {
     const src = resolvePalette(pal);
     PALETTE_KEYS.forEach((k) => {
-      palTarget[k] = src[k].slice();
-      if (instant || !palCur[k]) palCur[k] = src[k].slice();
+      palTarget[k] = (src[k] || [0]).slice();
+      if (instant || !palCur[k]) palCur[k] = palTarget[k].slice();
     });
   }
   setPaletteTarget(o.palette, true);
@@ -487,6 +514,7 @@ export function createHeroShader(canvas, opts = {}) {
     gl.uniform3fv(u.uLight, palCur.light);
     gl.uniform3fv(u.uGlow, palCur.glow);
     gl.uniform3fv(u.uWash, palCur.wash);
+    gl.uniform1f(u.uViolet, o.violet ? 1 : palCur.violet[0]);
   }
 
   // ---- Reveal
@@ -642,7 +670,7 @@ export function createHeroShader(canvas, opts = {}) {
     ratioCur += (ratioTarget - ratioCur) * (reduceMotion ? 1 : 1 - Math.pow(0.0005, dt));
     const kPal = reduceMotion ? 1 : 1 - Math.pow(0.0005, dt); // ~0.6s crossfade
     PALETTE_KEYS.forEach((k) => {
-      for (let i = 0; i < 3; i++) palCur[k][i] += (palTarget[k][i] - palCur[k][i]) * kPal;
+      for (let i = 0; i < palCur[k].length; i++) palCur[k][i] += (palTarget[k][i] - palCur[k][i]) * kPal;
     });
 
     start ||= now;
