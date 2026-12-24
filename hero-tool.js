@@ -11,7 +11,7 @@
  *   mountHeroTool(hero, { textSelector: '.nav, .hero__content' });
  */
 
-import { PALETTES, RATIOS } from './hero-shader.js';
+import { PALETTES, RATIOS } from './hero-shader.js?v=4';
 
 const SIZES = [
   { id: 'hd', label: 'HD', width: 1920, height: 1080 },

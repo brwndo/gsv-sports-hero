@@ -185,6 +185,10 @@ mountHeroTool(hero, { textSelector: '.nav, .hero__content' });
 
 A 6K PNG is about 40 MB. iPhone and iPad Safari limit how big a canvas can be, so on those devices 6K may fail with a message. Use a desktop browser for 6K.
 
+## Updating
+
+GitHub Pages lets browsers cache scripts for about 10 minutes, so after a push people can get the new page with the old scripts. The demo imports them with `?v=4`; raise that number in `index.html` and `hero-tool.js` whenever `hero-shader.js` or `hero-tool.js` changes.
+
 ## Cleanup
 
 `createHeroShader` returns an object with a `destroy()` method. It stops the animation and removes every listener and GPU resource. Call it when the hero leaves the page in a single-page app.
