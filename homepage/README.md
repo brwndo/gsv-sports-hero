@@ -8,8 +8,8 @@ Live preview: https://brwndo.github.io/gsv-sports-hero/homepage/
 | --- | --- |
 | `index.html` | Page content |
 | `home.css` | Colors, type sizes and spacing are the variables at the top |
-| `home.js` | Hero reveal, navigation, wheel of names, videos and form handler |
-| `hero-shader.js` | The hero shader plus `setReveal()`, which opens the rings band by band over the video |
+| `home.js` | Hero wipe, both menus, live card backgrounds, wheel of names, videos and form handler |
+| `hero-shader.js` | The hero shader plus a hover mode (`still`) for the session cards |
 
 ## Before launch
 
