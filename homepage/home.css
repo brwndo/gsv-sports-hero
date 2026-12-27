@@ -247,17 +247,20 @@ summary::-webkit-details-marker { display: none; }
 .live :is(#film-toggle, #film-next) { z-index: 0; }
 .live:not(.showing) :is(#film-toggle, #film-next) { visibility: hidden; }
 /* Small video at the bottom left. It opens the full-screen video. */
-.hero { --peek: clamp(163px, 18.7vw, 319px); }
+.hero { --peek: clamp(196px, 22.4vw, 383px); }
 .peek { position: absolute; z-index: 1; left: var(--gutter); bottom: var(--peek-bottom, clamp(20px, 2.4vw, 40px)); width: var(--peek); aspect-ratio: 16 / 9; padding: 0; overflow: hidden; isolation: isolate; font-family: inherit; border: 1.5px solid rgb(255 255 255 / .12); border-radius: var(--radius); background: var(--navy) padding-box; cursor: pointer; transition: opacity .2s, visibility .2s; }
 .live .peek { --peek-bottom: calc(100vh - 100svh + clamp(20px, 2.4vw, 40px)); }
 .peek img, .peek canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
 .peek:hover img, .peek:hover canvas { transform: scale(1.06); }
 .peek::before { background: linear-gradient(rgb(14 22 80 / 0) 45%, rgb(14 22 80 / .7)), var(--glacier); }
 .watch { position: absolute; z-index: 2; right: 14px; bottom: 11px; color: var(--white); font-size: 14px; line-height: 1.2; }
-@media (max-height: 520px) { .hero { --peek: max(88px, 12.4vw); } .hero .peek { bottom: auto; top: calc(100svh - 16px - var(--peek) * .5625); } .hero .watch { right: 9px; bottom: 6px; font-size: 12px; } }
+@media (max-height: 520px) { .hero { --peek: max(106px, 14.9vw); } .hero .peek { bottom: auto; top: calc(100svh - 16px - var(--peek) * .5625); } .hero .watch { right: 9px; bottom: 6px; font-size: 12px; } }
+/* Phones, upright or sideways: the small video is centered under the buttons. */
+@media (max-width: 640px), (max-height: 520px) { .peek { left: calc(50% - var(--peek) / 2); } }
 .peek:focus-visible { outline: 3px solid var(--white); outline-offset: 3px; }
 .hero h1 { font-size: max(8.15vw, min(12vw, 98px)); }
 .hero .when { margin: 0 5.8% clamp(12px, 1.9vw, 36px); }
+.hero .actions { justify-content: center; }
 .hero .ask { flex-direction: column; gap: clamp(20px, 2vw, 40px); }
 .hero .ask p { max-width: 28em; font-size: clamp(16px, 1.3vw, 22px); line-height: 1.22; text-wrap: balance; }
 .hero .btn { min-width: clamp(140px, 11.8vw, 210px); min-height: clamp(46px, 3.6vw, 64px); }
@@ -510,7 +513,7 @@ form small { font-size: 12px; line-height: 1.4; opacity: .85; }
 }
 /* Small phones: tighter spacing, so the video clears the buttons */
 @media (max-width: 640px) and (max-height: 640px) and (orientation: portrait) {
-  .hero, .live .hero { --peek: min(128px, 35vw); padding-top: 64px; padding-bottom: calc(100vh - 100svh + var(--peek) * .5625 + 30px); }
+  .hero, .live .hero { --peek: min(154px, 42vw); padding-top: 64px; padding-bottom: calc(100vh - 100svh + var(--peek) * .5625 + 30px); }
   .live .peek { --peek-bottom: calc(100vh - 100svh + 14px); }
 }
 /* Phones held sideways: the whole hero has to fit one short screen */
