@@ -1,13 +1,36 @@
-import { createHeroShader } from './hero-shader.js?v=2c322cf3';
+import { createHeroShader } from './hero-shader.js?v=62eddbbf';
 
 const $ = (id) => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// One switch for everything that moves by itself: videos, rings, logos, photos, the rotating word and the TV rings.
+// It starts paused for people who ask their system for less motion, and remembers each visitor's choice.
+const motion = { paused: still, watchers: [] };
+try { motion.paused = { paused: true, playing: false }[localStorage.getItem('motion')] ?? still; } catch { /* storage is off */ }
+const onMotion = (f) => { motion.watchers.push(f); f(motion.paused); };
+const toggle = $('motion');
+toggle.hidden = false;
+toggle.addEventListener('click', () => {
+  motion.paused = !motion.paused;
+  try { localStorage.setItem('motion', motion.paused ? 'paused' : 'playing'); } catch { /* storage is off */ }
+  motion.watchers.forEach((f) => f(motion.paused));
+});
+onMotion((paused) => {
+  document.documentElement.dataset.motion = paused ? 'paused' : 'playing';
+  toggle.querySelector('span').textContent = paused ? 'Play motion' : 'Pause motion';
+  toggle.querySelector('path').setAttribute('d', paused ? 'M5 3l10 6-10 6z' : 'M6 3v12M12 3v12');
+});
+function shader(canvas, options) {
+  const made = createHeroShader(canvas, { ...options, paused: motion.paused });
+  onMotion((paused) => made.setPaused(paused));
+  return made;
+}
+
 // The same interactive rings open the page in red and close it in violet.
 const canvas = document.querySelector('#hero canvas');
 const look = { drift: 1, enter: .16, low: .7, vivid: 1 };
-const rings = createHeroShader(canvas, look);
-createHeroShader(document.querySelector('#closing canvas'), { ...look, palette: 'blue-violet', violet: true });
+const rings = shader(canvas, look);
+shader(document.querySelector('#closing canvas'), { ...look, palette: 'blue-violet', violet: true });
 
 // The session cards show a still of the rings. With a mouse, hovering brings that same picture to life:
 // it starts on the still's frame, and stops drawing shortly after the pointer leaves.
@@ -15,40 +38,26 @@ const frames = [
   { crop: [.1665, 0, .667, 1], time: 3, x: .62, y: .55, hover: 0 },
   { crop: [.0522, .0821, .59, .8842], time: 5, x: .4408, y: .6183, hover: 1 },
 ];
-if (!still && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
   document.querySelectorAll('.card').forEach((card, i) => {
+    let live;
     card.addEventListener('pointerenter', () => {
-      const live = document.createElement('canvas');
+      if (motion.paused || live) return;
+      live = document.createElement('canvas');
       live.className = 'art art-live';
       card.querySelector('.art').after(live);
-      createHeroShader(live, { ...look, enter: 0, maxDpr: 1, palette: 'blue-violet', violet: true, still: { board: [1452, 786], ...frames[i] } });
-    }, { once: true });
+      shader(live, { ...look, enter: 0, maxDpr: 1, palette: 'blue-violet', violet: true, still: { board: [1452, 786], ...frames[i] } });
+    });
   });
 }
 
-// Looping videos. With reduced motion the poster stays until someone presses play.
-const icon = (b, off) => b.querySelector('path').setAttribute('d', off ? 'M5 3l10 6-10 6z' : 'M6 3v12M12 3v12');
-function loop(video, button, name) {
-  const show = () => {
-    icon(button, video.paused);
-    button.setAttribute('aria-label', `${video.paused ? 'Play' : 'Pause'} ${name}`);
-  };
-  let wanted = !still;
-  video.addEventListener('play', show);
-  video.addEventListener('pause', show);
-  button.addEventListener('click', () => {
-    wanted = video.paused;
-    if (wanted) video.play().catch(() => {}); else video.pause();
-  });
-  show();
-  // Plays only while on screen, and stays paused if someone paused it.
-  new IntersectionObserver(([e]) => {
-    if (e.isIntersecting && wanted) video.play().catch(show);
-    else if (!e.isIntersecting) video.pause();
-  }).observe(video);
+// Looping videos play only while on screen. Paused from the start, they show their poster.
+for (const video of [$('film'), $('clip')]) {
+  let onScreen = false;
+  const update = () => { if (onScreen && !motion.paused) video.play().catch(() => {}); else video.pause(); };
+  new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; update(); }).observe(video);
+  onMotion(update);
 }
-loop($('film'), $('film-toggle'), 'video');
-loop($('clip'), $('clip-toggle'), 'clip');
 
 // Navigation: blurs what passes behind it, and switches ink on light sections.
 const nav = $('nav');
@@ -147,7 +156,7 @@ function glide(to, done) {
 // The small video leads to the full-screen one, and the arrow there leads on to the next section.
 peek.addEventListener('click', () => {
   if (still) { reel.scrollIntoView({ block: 'end' }); return; }
-  glide(reveal.offsetTop + reveal.offsetHeight - innerHeight * (1 + HOLD * .75), () => $('film-toggle').focus({ preventScroll: true }));
+  glide(reveal.offsetTop + reveal.offsetHeight - innerHeight * (1 + HOLD * .75), () => $('film-next').focus({ preventScroll: true }));
 });
 $('film-next').addEventListener('click', () => {
   const to = $('moving').offsetTop;
@@ -217,27 +226,13 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') for (const d of document.querySelectorAll('.nav details[open]')) d.open = false;
 });
 
-// Looping strips: the organization logos and the event photos. Each has its own pause button.
-function strip(box, button, name) {
-  let paused = still;
-  const show = () => {
-    box.classList.toggle('paused', paused);
-    button.setAttribute('aria-label', `${paused ? 'Play' : 'Pause'} ${name}`);
-    icon(button, paused);
-  };
-  button.addEventListener('click', () => { paused = !paused; show(); });
-  show();
-}
-strip($('moving'), $('pause'), 'logos');
-strip($('strip'), $('strip-toggle'), 'photos');
-// A second copy of the photos closes the loop. With reduced motion there is one row to scroll by hand.
-if (!still) {
-  const photos = $('strip').querySelector('ul');
-  const twin = photos.cloneNode(true);
-  twin.setAttribute('aria-hidden', 'true');
-  photos.after(twin);
-  $('strip').classList.add('looping');
-}
+// A second copy of the photos closes the loop.
+const photos = $('strip').querySelector('ul');
+const twin = photos.cloneNode(true);
+twin.setAttribute('aria-hidden', 'true');
+photos.after(twin);
+// With reduced motion the strips can be scrolled by hand while paused. Playing starts them from the beginning.
+onMotion((paused) => { if (!paused) for (const box of document.querySelectorAll('.orgs, .strip')) box.scrollLeft = 0; });
 
 // The rotating word stops with the video.
 const words = ['Pre-K–12', 'higher education', 'workforce', 'technology', 'capital', 'media', 'policy', 'government', 'athletes', 'philanthropy'];
@@ -248,7 +243,6 @@ function wipe(text) {
   const next = document.createElement('span');
   next.textContent = text;
   $('word').append(next);
-  if (still) { old.remove(); return; }
   old.className = 'old';
   const width = next.offsetWidth;
   const far = Math.max(width, old.offsetWidth) + 4;
@@ -257,7 +251,7 @@ function wipe(text) {
   old.animate({ clipPath: ['inset(-9px -4px -9px 0px)', `inset(-9px -4px -9px ${far}px)`] }, timing).finished.then(() => old.remove());
 }
 setInterval(() => {
-  if (!film.paused && !document.hidden) wipe(words[(index = (index + 1) % words.length)]);
+  if (!motion.paused && !film.paused && !document.hidden) wipe(words[(index = (index + 1) % words.length)]);
 }, 2800);
 
 // Sign-up. Replace this handler with the live site's HubSpot form.

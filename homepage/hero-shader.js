@@ -32,7 +32,7 @@
  * Reveal: each fold can turn transparent, one after another, to
  * show whatever sits behind the canvas. See setReveal() at the bottom.
  *
- * Returns { setReveal(settings), setPalette(nameOrObject), setRatio(k), exportImage({ width, height }), destroy() }
+ * Returns { setPaused(paused), setReveal(settings), setPalette(nameOrObject), setRatio(k), exportImage({ width, height }), destroy() }
  */
 
 // Fold scale ratios. Each fold is k times wider than the one inside it, so the
@@ -455,6 +455,7 @@ export function createHeroShader(canvas, opts = {}) {
   if (!gl) {
     canvas.classList.add('hero-shader--fallback');
     return {
+      setPaused() {},
       setReveal() {},
       setPalette() {},
       exportImage: () => Promise.reject(new Error('WebGL is not available')),
@@ -569,13 +570,17 @@ export function createHeroShader(canvas, opts = {}) {
   }
 
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Paused, the rings hold still and only the light follows the pointer. Starts that way with reduced motion,
+  // unless the page passes its own `paused` option.
+  let paused = opts.paused ?? reduceMotion;
+  const calm = paused; // no intro either
 
   // Pointer state, eased every frame for the slow, weighty follow Raycast has.
   const rest = still || { x: 0.62, y: 0.55, hover: 0 };
   const target = { x: rest.x, y: rest.y, hover: rest.hover };
   const cur = { ...target };
   let over = false; // pointer on the canvas
-  let pace = still ? 0 : 1; // the clock eases in and out in hover mode
+  let pace = still || paused ? 0 : 1; // the clock eases in and out
   let area = [0, 0, 1, 1]; // the part of the picture this canvas shows, 0..1, y up
 
   function onMove(e) {
@@ -594,12 +599,16 @@ export function createHeroShader(canvas, opts = {}) {
     // Stop at the section's edge, so a cursor elsewhere on the page can't stretch the rings.
     target.x = Math.min(1, Math.max(0, target.x));
     target.y = Math.min(1, Math.max(0, target.y));
+    wake();
   }
   function onLeave() {
     over = false;
     if (still) Object.assign(target, { x: rest.x, y: rest.y, hover: rest.hover });
     else target.hover = 0;
+    wake();
   }
+  // While paused, the drawing loop rests until the pointer moves.
+  function wake() { if (paused && visible && reveal.progress < 1) schedule(); }
 
   const host = canvas.parentElement || canvas;
   window.addEventListener('pointermove', onMove, { passive: true });
@@ -642,7 +651,7 @@ export function createHeroShader(canvas, opts = {}) {
   let start = 0; // the first frame, so a slow page load doesn't skip the intro
   let last = performance.now();
   let clock = still ? still.time : 0;
-  let intro = reduceMotion || still ? 1 : 0;
+  let intro = calm || still ? 1 : 0;
   let enter = intro;
   let seen = 0; // when enough of it is first on screen, so the rings move in where people can see them
   let raf = 0;
@@ -687,8 +696,9 @@ export function createHeroShader(canvas, opts = {}) {
     raf = 0;
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    if (still) pace += ((over ? 1 : 0) - pace) * (1 - Math.pow(0.05, dt));
-    if (!reduceMotion) clock += dt * o.speed * pace;
+    const running = !paused && (!still || over);
+    pace += ((running ? 1 : 0) - pace) * (1 - Math.pow(0.05, dt));
+    clock += dt * o.speed * pace;
 
     // Frame-rate independent easing.
     const kPos = 1 - Math.pow(0.002, dt);
@@ -697,21 +707,21 @@ export function createHeroShader(canvas, opts = {}) {
     cur.y += (target.y - cur.y) * kPos;
     cur.hover += (target.hover - cur.hover) * kHover;
 
-    ratioCur += (ratioTarget - ratioCur) * (reduceMotion ? 1 : 1 - Math.pow(0.0005, dt));
-    const kPal = reduceMotion ? 1 : 1 - Math.pow(0.0005, dt); // ~0.6s crossfade
+    ratioCur += (ratioTarget - ratioCur) * (reduceMotion || paused ? 1 : 1 - Math.pow(0.0005, dt));
+    const kPal = reduceMotion || paused ? 1 : 1 - Math.pow(0.0005, dt); // ~0.6s crossfade
     PALETTE_KEYS.forEach((k) => {
       for (let i = 0; i < 3; i++) palCur[k][i] += (palTarget[k][i] - palCur[k][i]) * kPal;
     });
 
     start ||= now;
-    enter = reduceMotion || still ? 1 : seen ? Math.min(Math.max(now - Math.max(start, seen), 0) / 2600, 1) : 0;
-    const introT = reduceMotion || still ? 1 : Math.min((now - start) / 2400, 1);
+    enter = calm || still ? 1 : seen ? Math.min(Math.max(now - Math.max(start, seen), 0) / 2600, 1) : 0;
+    const introT = calm || still ? 1 : Math.min((now - start) / 2400, 1);
     intro = 1 - Math.pow(1 - introT, 4); // easeOutQuart
 
     draw();
 
-    // Rests once it is off screen or fully open.
-    const settled = still && !over && pace < 0.01 && Math.abs(target.hover - cur.hover) < 0.01
+    // Rests once it is off screen, fully open, or paused with nothing left to ease.
+    const settled = !running && (paused || !over) && introT >= 1 && enter >= 1 && pace < 0.01 && Math.abs(target.hover - cur.hover) < 0.01
       && Math.hypot(target.x - cur.x, target.y - cur.y) < 0.002;
     if (visible && !document.hidden && reveal.progress < 1 && !settled) schedule();
   }
@@ -803,6 +813,12 @@ export function createHeroShader(canvas, opts = {}) {
   }
 
   return {
+    setPaused(next) {
+      paused = next;
+      if (paused && !visible) pace = 0; // out of sight, stop at once
+      last = performance.now();
+      schedule();
+    },
     setReveal(next) {
       Object.assign(reveal, next);
       schedule();

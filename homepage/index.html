@@ -18,7 +18,7 @@
   <meta property="og:image:alt" content="The GSV Sports logo over red and blue rings">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk&display=swap">
-  <link rel="stylesheet" href="home.css?v=2c322cf3">
+  <link rel="stylesheet" href="home.css?v=62eddbbf">
 </head>
 <body>
   <header class="nav" id="nav">
@@ -31,6 +31,7 @@
     <a class="btn join" href="https://gsvsports.com/register">Register</a>
     <details class="menu"><summary>Menu</summary><nav class="drop" aria-label="Menu"><a href="https://gsvsports.com/program">Program</a><a href="https://gsvsports.com/why-partner">Partnerships</a><a href="https://gsvsports.com/who-we-are">Who we are</a><a href="https://gsvsports.com/leadership-council">Leadership Council</a></nav></details>
   </header>
+  <button class="motion" id="motion" type="button" hidden><span>Pause motion</span><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6 3v12M12 3v12"/></svg></button>
 
   <main id="top">
     <div class="reveal" id="reveal"><div class="pin">
@@ -65,7 +66,6 @@
         <p>Join 1,500 presidents, commissioners, superintendents, investors, founders and athletes.</p>
       </div>
     </div>
-    <button class="round" id="film-toggle" type="button" aria-label="Pause video"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6 3v12M12 3v12"/></svg></button>
     <button class="round" id="film-next" type="button" aria-label="Continue to the next section"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 3v12M4 10l5 5 5-5"/></svg></button>
     </div></div>
 
@@ -73,7 +73,6 @@
       <section class="orgs" aria-label="Participating organizations">
         <div><ul><li><img src="assets/logos/stanford.webp" alt="Stanford University" width="214" height="320" style="--w:0.78"></li><li><img src="assets/logos/mckinsey.webp" alt="McKinsey &amp; Company" width="420" height="178" style="--w:1.84"></li><li><img src="assets/logos/usaswimming.webp" alt="USA Swimming" width="398" height="320" style="--w:1.19"></li><li><img src="assets/logos/vanderbilt.webp" alt="Vanderbilt University" width="420" height="295" style="--w:1.22"></li><li><img src="assets/logos/tmrw.webp" alt="TMRW Sports" width="354" height="84" style="--w:2.07"></li><li><img src="assets/logos/nd.webp" alt="University of Notre Dame" width="319" height="320" style="--w:0.91"></li><li><img src="assets/logos/pga.webp" alt="PGA of America" width="330" height="300" style="--w:1.26"></li><li><img src="assets/logos/unt.webp" alt="University of North Texas" width="420" height="141" style="--w:1.79"></li><li><img src="assets/logos/obama-foundation.webp" alt="Obama Foundation" width="319" height="320" style="--w:1.02"></li><li><img src="assets/logos/aei.webp" alt="AEI" width="420" height="212" style="--w:1.51"></li><li><img src="assets/logos/red-stars.webp" alt="Chicago Red Stars" width="260" height="320" style="--w:0.91"></li><li><img src="assets/logos/stand-together.webp" alt="Stand Together" width="420" height="205" style="--w:1.71"></li><li><img src="assets/logos/cornell.webp" alt="Cornell University" width="288" height="288" style="--w:1.16"></li><li><img src="assets/logos/rmu.webp" alt="Robert Morris University" width="420" height="199" style="--w:1.48"></li><li><img src="assets/logos/hcz.webp" alt="Harlem Children’s Zone" width="292" height="320" style="--w:0.84"></li><li><img src="assets/logos/caa.webp" alt="Creative Artists Agency" width="420" height="212" style="--w:1.55"></li></ul><ul aria-hidden="true"><li><img src="assets/logos/stanford.webp" alt="" width="214" height="320" style="--w:0.78"></li><li><img src="assets/logos/mckinsey.webp" alt="" width="420" height="178" style="--w:1.84"></li><li><img src="assets/logos/usaswimming.webp" alt="" width="398" height="320" style="--w:1.19"></li><li><img src="assets/logos/vanderbilt.webp" alt="" width="420" height="295" style="--w:1.22"></li><li><img src="assets/logos/tmrw.webp" alt="" width="354" height="84" style="--w:2.07"></li><li><img src="assets/logos/nd.webp" alt="" width="319" height="320" style="--w:0.91"></li><li><img src="assets/logos/pga.webp" alt="" width="330" height="300" style="--w:1.26"></li><li><img src="assets/logos/unt.webp" alt="" width="420" height="141" style="--w:1.79"></li><li><img src="assets/logos/obama-foundation.webp" alt="" width="319" height="320" style="--w:1.02"></li><li><img src="assets/logos/aei.webp" alt="" width="420" height="212" style="--w:1.51"></li><li><img src="assets/logos/red-stars.webp" alt="" width="260" height="320" style="--w:0.91"></li><li><img src="assets/logos/stand-together.webp" alt="" width="420" height="205" style="--w:1.71"></li><li><img src="assets/logos/cornell.webp" alt="" width="288" height="288" style="--w:1.16"></li><li><img src="assets/logos/rmu.webp" alt="" width="420" height="199" style="--w:1.48"></li><li><img src="assets/logos/hcz.webp" alt="" width="292" height="320" style="--w:0.84"></li><li><img src="assets/logos/caa.webp" alt="" width="420" height="212" style="--w:1.55"></li></ul></div>
         <div><ul><li><img src="assets/logos/knight-commission.webp" alt="Knight Commission" width="326" height="320" style="--w:1.01"></li><li><img src="assets/logos/usa-hockey.webp" alt="USA Hockey" width="288" height="126" style="--w:1.61"></li><li><img src="assets/logos/nyu.webp" alt="NYU" width="225" height="320" style="--w:0.76"></li><li><img src="assets/logos/beloit.webp" alt="Beloit College" width="420" height="256" style="--w:1.11"></li><li><img src="assets/logos/northwestern.webp" alt="Northwestern University" width="320" height="320" style="--w:1.2"></li><li><img src="assets/logos/tim-tebow-foundation.webp" alt="Tim Tebow Foundation" width="420" height="101" style="--w:2.43"></li><li><img src="assets/logos/wsu.webp" alt="Washington State University" width="323" height="320" style="--w:1.09"></li><li><img src="assets/logos/edmentum.webp" alt="Edmentum" width="258" height="279" style="--w:0.91"></li><li><img src="assets/logos/boston-college.webp" alt="Boston College" width="320" height="320" style="--w:0.9"></li><li><img src="assets/logos/agb.webp" alt="AGB" width="420" height="152" style="--w:1.97"></li><li><img src="assets/logos/depaul.webp" alt="DePaul University" width="305" height="320" style="--w:0.89"></li><li><img src="assets/logos/ellucian.webp" alt="Ellucian" width="189" height="320" style="--w:0.77"></li><li><img src="assets/logos/rice.webp" alt="Rice University" width="267" height="320" style="--w:0.88"></li><li><img src="assets/logos/houlihan-lokey.webp" alt="Houlihan Lokey" width="323" height="320" style="--w:1.21"></li><li><img src="assets/logos/adrian.webp" alt="Adrian College" width="245" height="320" style="--w:0.93"></li><li><img src="assets/logos/xavier.webp" alt="Xavier University" width="320" height="320" style="--w:1.0"></li></ul><ul aria-hidden="true"><li><img src="assets/logos/knight-commission.webp" alt="" width="326" height="320" style="--w:1.01"></li><li><img src="assets/logos/usa-hockey.webp" alt="" width="288" height="126" style="--w:1.61"></li><li><img src="assets/logos/nyu.webp" alt="" width="225" height="320" style="--w:0.76"></li><li><img src="assets/logos/beloit.webp" alt="" width="420" height="256" style="--w:1.11"></li><li><img src="assets/logos/northwestern.webp" alt="" width="320" height="320" style="--w:1.2"></li><li><img src="assets/logos/tim-tebow-foundation.webp" alt="" width="420" height="101" style="--w:2.43"></li><li><img src="assets/logos/wsu.webp" alt="" width="323" height="320" style="--w:1.09"></li><li><img src="assets/logos/edmentum.webp" alt="" width="258" height="279" style="--w:0.91"></li><li><img src="assets/logos/boston-college.webp" alt="" width="320" height="320" style="--w:0.9"></li><li><img src="assets/logos/agb.webp" alt="" width="420" height="152" style="--w:1.97"></li><li><img src="assets/logos/depaul.webp" alt="" width="305" height="320" style="--w:0.89"></li><li><img src="assets/logos/ellucian.webp" alt="" width="189" height="320" style="--w:0.77"></li><li><img src="assets/logos/rice.webp" alt="" width="267" height="320" style="--w:0.88"></li><li><img src="assets/logos/houlihan-lokey.webp" alt="" width="323" height="320" style="--w:1.21"></li><li><img src="assets/logos/adrian.webp" alt="" width="245" height="320" style="--w:0.93"></li><li><img src="assets/logos/xavier.webp" alt="" width="320" height="320" style="--w:1.0"></li></ul></div>
-        <button class="round" id="pause" type="button" aria-label="Pause logos"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6 3v12M12 3v12"/></svg></button>
       </section>
     </div>
 
@@ -90,7 +89,6 @@
           <img class="art" src="assets/photos/session-pcsa.webp" alt="" loading="lazy">
           <div class="clip">
             <video id="clip" muted loop playsinline preload="metadata" poster="assets/video/panel-poster.webp" src="assets/video/panel.mp4" width="1120" height="480" aria-label="Silent clip of the panelists on the video call"></video>
-            <button class="round" id="clip-toggle" type="button" aria-label="Pause clip"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6 3v12M12 3v12"/></svg></button>
           </div>
           <p class="tag"><span>Watch Now</span> <span>Tue, Dec 22, 2026, online</span></p>
           <h3 class="title"><a class="cover" href="https://www.youtube.com/watch?v=iZ0O9h1sFDk">The PCSA: what it means and what comes next</a></h3>
@@ -136,7 +134,6 @@
           <li><img src="assets/photos/strip/panel-notes.webp" alt="Panelists listening during a session in Chicago" width="569" height="853"></li>
           <li><img src="assets/photos/strip/closing-panel.webp" alt="The closing panel on the main stage in Chicago" width="569" height="853"></li>
         </ul></div>
-        <button class="round" id="strip-toggle" type="button" aria-label="Pause photos"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M6 3v12M12 3v12"/></svg></button>
       </div>
       <blockquote>
         <p class="display">“A who’s who of university presidents and chancellors, college athletics directors, business executives…”</p>
@@ -208,6 +205,6 @@
     </div>
   </footer>
 
-  <script type="module" src="home.js?v=2c322cf3"></script>
+  <script type="module" src="home.js?v=62eddbbf"></script>
 </body>
 </html>
