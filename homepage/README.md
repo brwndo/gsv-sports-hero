@@ -13,6 +13,7 @@ Live preview: https://brwndo.github.io/gsv-sports-hero/homepage/
 
 ## Before launch
 
+- Link previews use `assets/share.jpg` (1200 x 630). The `og:url` and `og:image` tags in `index.html` hold this preview's full address; change them to the live one.
 - The page asks search engines not to index it. Remove the `robots` tag in `index.html` when it goes live.
 - Fonts in `assets/fonts/` are trial cuts. Replace them with licensed webfonts. The trial Good Sans lacks some punctuation, so Hanken Grotesk fills it in.
 - Replace the photos in `assets/photos/` and the videos in `assets/video/` with the original files.
