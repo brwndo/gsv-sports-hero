@@ -223,12 +223,13 @@ void main() {
     // inside it, with only a slight lens curve.
     float fid = floor(u);
     p.x += W * (0.32 * sin(fid * 2.3 + 1.0) + 0.12 * (fu - 0.5));
-    // The orb follows the pointer left and right, up to 15% of the screen width,
-    // sliding behind the glass (the flutes stay put). It drifts back when the pointer leaves.
-    float follow = (uMouse.x - 0.5) * 0.30 * aspect * uHover;
-    p.x -= follow;
-    maskX -= follow;
-    m.x -= follow;
+    // The orb follows the pointer, up to 15% of the screen width sideways and 10% of
+    // its height up and down, sliding behind the glass (the flutes stay put).
+    // It drifts back to the middle when the pointer leaves.
+    vec2 follow = (uMouse - 0.5) * vec2(0.30 * aspect, 0.20 * zoom) * uHover;
+    p -= follow;
+    maskX -= follow.x;
+    m -= follow;
     p.y *= 1.0 - 0.20 * seam * sqrt(seam);                    // short spikes at the seams
   }
 
