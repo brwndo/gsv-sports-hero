@@ -495,7 +495,7 @@ export function createHeroShader(canvas, opts = {}) {
     ],
     bandWidth: 0.24,
     form: 'rings',   // 'rings' fills the screen; 'orb' is one centered orb on a ground color
-    orbBand: 0.175,  // fold width at the orb's center
+    orbBand: 0.50,   // fold width at the orb's center: one fold, its crease at the rim
     speed: 1,
     grain: 0.4,
     maxDpr: 2,
