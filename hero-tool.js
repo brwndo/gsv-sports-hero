@@ -11,7 +11,7 @@
  *   mountHeroTool(hero, { textSelector: '.nav, .hero__content' });
  */
 
-import { PALETTES, RATIOS } from './hero-shader.js?v=4';
+import { PALETTES, RATIOS } from './hero-shader.js?v=5';
 
 const SIZES = [
   { id: 'hd', label: 'HD', width: 1920, height: 1080 },
@@ -179,6 +179,8 @@ export function mountHeroTool(hero, {
     state.form = b.dataset.id;
     forms.querySelectorAll('button').forEach((s) => s.setAttribute('aria-checked', String(s === b)));
     hero.setForm(state.form);
+    // Keep the address in step, so a copied link opens on this form.
+    history.replaceState(null, '', state.form === 'orb' ? '#orb' : location.pathname + location.search);
   });
 
   // Fold scale ratio.
