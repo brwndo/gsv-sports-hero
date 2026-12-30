@@ -207,8 +207,8 @@ void main() {
   // Each flute shows its own slice of the orb, shifted a little, and pulls the
   // picture toward the middle near its edges, which draws the rim into spikes.
   float orb = step(0.5, uOrb);
-  float R = min(0.475, min(0.525 * aspect, 0.55 * zoom));     // fixed size unless the screen is too small
-  //                 // orb radius, in units
+  // Orb radius, in units: fixed unless the screen is too small.
+  float R = min(0.475, min(0.525 * aspect, 0.55 * zoom));
   float seam = 0.0, seamLine = 0.0, fluteT = 0.5;
   float maskX = p.x;                                          // the outline stays a true circle
   if (orb > 0.5) {
@@ -223,6 +223,12 @@ void main() {
     // inside it, with only a slight lens curve.
     float fid = floor(u);
     p.x += W * (0.32 * sin(fid * 2.3 + 1.0) + 0.12 * (fu - 0.5));
+    // The orb follows the pointer left and right, up to 15% of the screen width,
+    // sliding behind the glass (the flutes stay put). It drifts back when the pointer leaves.
+    float follow = (uMouse.x - 0.5) * 0.30 * aspect * uHover;
+    p.x -= follow;
+    maskX -= follow;
+    m.x -= follow;
     p.y *= 1.0 - 0.20 * seam * sqrt(seam);                    // short spikes at the seams
   }
 
