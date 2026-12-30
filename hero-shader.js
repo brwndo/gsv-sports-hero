@@ -209,15 +209,17 @@ void main() {
   float orb = step(0.5, uOrb);
   float R = min(0.38, min(0.42 * aspect, 0.44 * zoom));     // fixed size unless the screen is too small
   //                 // orb radius, in units
-  float seam = 0.0;
+  float seam = 0.0, seamLine = 0.0, fluteT = 0.5;
   if (orb > 0.5) {
-    float W = R * 0.34;                                       // flute width
+    float W = R * 0.27;                                       // flute width
     float u = p.x / W + 0.22 * sin(p.x / W * 1.3 + 0.7);      // uneven spacing
     float fu = fract(u);
     float sd = min(fu, 1.0 - fu);                             // distance to the nearest seam
     seam = exp(-sd * 16.0);
-    p.x += (fu - 0.5) * W * 0.45;                             // each flute shifts its slice
-    p.y *= 1.0 - 0.17 * seam * sqrt(seam);                    // short spikes at the seams
+    seamLine = exp(-sd * W * uUnit / max(uPx, 1.0) * 0.9);    // about a pixel wide
+    fluteT = fu;
+    p.x += (fu - 0.5) * W * 0.95;                             // each flute shows its own slice, shifted
+    p.y *= 1.0 - 0.20 * seam * sqrt(seam);                    // short spikes at the seams
   }
 
   // Ring center sits up and to the right of the viewport center (the orb is centered).
@@ -416,7 +418,7 @@ void main() {
     base = 0.45 - 0.90 * awayO + 0.85 * rim;
   }
   float thin = 0.08 / lip;
-  float leak = 0.42 * exp(-(1.0 - ft) * 6.0 * thin) + 0.24 * exp(-ft * 15.0 * thin);
+  float leak = (0.42 * exp(-(1.0 - ft) * 6.0 * thin) + 0.24 * exp(-ft * 15.0 * thin)) * mix(1.0, 0.45, orb);
   // The pointer carries its own light: it heats the color under it and climbs the creases too.
   // It stops short of pale pink, so white text stays readable.
   float strength = mix(0.55, 1.0, smoothstep(-0.2, 0.45, base));
@@ -446,7 +448,10 @@ void main() {
     float orbA = 1.0 - smoothstep(R * 0.80, R * 1.10, rr);
     vec3 halo = mix(uBlue, uLight, smoothstep(0.2, 0.8, redI)) * 0.22 * exp(-max(rr - R, 0.0) / (0.35 * R));
     // A fine line down each seam, where the glass edge catches the light.
-    col *= 1.0 + 0.10 * seam * seam;
+    // Each flute is a rounded strip of glass: darker on its left, brighter on its right,
+    // with a thin dark line where two strips meet.
+    col *= mix(0.78, 1.14, smoothstep(0.0, 1.0, fluteT)) * (1.0 + 0.10 * seam * seam);
+    col *= 1.0 - 0.45 * seamLine;
     // A shadowed crescent on the lower right, turned away from the light.
     float away2 = dot(normalize(p + 1e-4), vec2(0.62, -0.78));
     col *= 1.0 - 0.55 * smoothstep(0.45 * R, 0.95 * R, rr) * smoothstep(0.1, 0.9, away2);
@@ -483,7 +488,7 @@ export function createHeroShader(canvas, opts = {}) {
     ],
     bandWidth: 0.24,
     form: 'rings',   // 'rings' fills the screen; 'orb' is one centered orb on a ground color
-    orbBand: 0.05,   // fold width at the orb's center
+    orbBand: 0.14,   // fold width at the orb's center
     speed: 1,
     grain: 0.4,
     maxDpr: 2,
