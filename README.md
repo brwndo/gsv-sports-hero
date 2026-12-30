@@ -178,7 +178,7 @@ const blob = await hero.exportImage({ width: 3840, height: 2160 });
 The demo page (https://brwndo.github.io/gsv-sports-hero/) has a small control button in the bottom-right corner. It opens a panel with:
 
 - Text: hides or shows the nav and hero copy
-- Form: Rings or Orb
+- Form: Rings or Orb (choosing Orb adds `#orb` to the address, so a copied link opens on it)
 - Color: the three colorway presets
 - Color wash, Light height, Drift: sliders for the lighting (they start at the homepage look)
 - Scale: the three fold ratios
