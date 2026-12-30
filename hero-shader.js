@@ -207,7 +207,7 @@ void main() {
   // Each flute shows its own slice of the orb, shifted a little, and pulls the
   // picture toward the middle near its edges, which draws the rim into spikes.
   float orb = step(0.5, uOrb);
-  float R = min(0.38, min(0.42 * aspect, 0.44 * zoom));     // fixed size unless the screen is too small
+  float R = min(0.475, min(0.525 * aspect, 0.55 * zoom));     // fixed size unless the screen is too small
   //                 // orb radius, in units
   float seam = 0.0, seamLine = 0.0, fluteT = 0.5;
   if (orb > 0.5) {
@@ -488,7 +488,7 @@ export function createHeroShader(canvas, opts = {}) {
     ],
     bandWidth: 0.24,
     form: 'rings',   // 'rings' fills the screen; 'orb' is one centered orb on a ground color
-    orbBand: 0.14,   // fold width at the orb's center
+    orbBand: 0.175,  // fold width at the orb's center
     speed: 1,
     grain: 0.4,
     maxDpr: 2,
