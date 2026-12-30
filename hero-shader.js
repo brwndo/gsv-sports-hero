@@ -210,6 +210,7 @@ void main() {
   float R = min(0.475, min(0.525 * aspect, 0.55 * zoom));     // fixed size unless the screen is too small
   //                 // orb radius, in units
   float seam = 0.0, seamLine = 0.0, fluteT = 0.5;
+  float maskX = p.x;                                          // the outline stays a true circle
   if (orb > 0.5) {
     float W = R * 0.27;                                       // flute width
     float u = p.x / W + 0.22 * sin(p.x / W * 1.3 + 0.7);      // uneven spacing
@@ -218,7 +219,10 @@ void main() {
     seam = exp(-sd * 16.0);
     seamLine = exp(-sd * W * uUnit / max(uPx, 1.0) * 0.9);    // about a pixel wide
     fluteT = fu;
-    p.x += (fu - 0.5) * W * 0.95;                             // each flute shows its own slice, shifted
+    // Each flute shows its own slice, offset sideways as a whole, so the rings stay round
+    // inside it, with only a slight lens curve.
+    float fid = floor(u);
+    p.x += W * (0.32 * sin(fid * 2.3 + 1.0) + 0.12 * (fu - 0.5));
     p.y *= 1.0 - 0.20 * seam * sqrt(seam);                    // short spikes at the seams
   }
 
@@ -445,8 +449,11 @@ void main() {
 
   // The orb's soft edge, over the ground color with a faint glow of the light around it.
   if (orb > 0.5) {
-    float orbA = 1.0 - smoothstep(R * 0.80, R * 1.10, rr);
-    vec3 halo = mix(uBlue, uLight, smoothstep(0.2, 0.8, redI)) * 0.22 * exp(-max(rr - R, 0.0) / (0.35 * R));
+    // The outline ignores the slices' sideways shift, so it stays round; only the
+    // seams' spikes break it.
+    float rMask = length(vec2(maskX, p.y)) - uTravel * pow(1.0 - settle, 3.0);
+    float orbA = 1.0 - smoothstep(R * 0.86, R * 1.06, rMask);
+    vec3 halo = mix(uBlue, uLight, smoothstep(0.2, 0.8, redI)) * 0.22 * exp(-max(rMask - R, 0.0) / (0.35 * R));
     // A fine line down each seam, where the glass edge catches the light.
     // Each flute is a rounded strip of glass: darker on its left, brighter on its right,
     // with a thin dark line where two strips meet.
@@ -454,7 +461,7 @@ void main() {
     col *= 1.0 - 0.45 * seamLine;
     // A shadowed crescent on the lower right, turned away from the light.
     float away2 = dot(normalize(p + 1e-4), vec2(0.62, -0.78));
-    col *= 1.0 - 0.55 * smoothstep(0.45 * R, 0.95 * R, rr) * smoothstep(0.1, 0.9, away2);
+    col *= 1.0 - 0.55 * smoothstep(0.45 * R, 0.95 * R, rMask) * smoothstep(0.1, 0.9, away2);
     col = mix(uGround + halo * exposure, col, orbA);
   }
 
