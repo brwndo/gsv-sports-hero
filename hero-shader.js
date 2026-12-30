@@ -51,20 +51,20 @@ export const PALETTES = {
   'gsv-red': {
     label: 'GSV Red',
     teal: [0.361, 0.722, 0.678], blue: [0.10, 0.36, 0.86], shadow: [0.07, 0.13, 0.50],
-    light: [0.93, 0.10, 0.14], glow: [0.98, 0.42, 0.52], wash: [0.98, 0.62, 0.72], violet: [0],
+    light: [0.93, 0.10, 0.14], glow: [0.98, 0.42, 0.52], wash: [0.98, 0.62, 0.72], violet: [0], ground: [0.055, 0.086, 0.314],
   },
   'red-violet': {
     label: 'Red Violet',
     teal: [0.60, 0.42, 0.84], blue: [0.36, 0.16, 0.68], shadow: [0.17, 0.06, 0.38],
-    light: [0.90, 0.08, 0.26], glow: [0.98, 0.40, 0.66], wash: [0.98, 0.60, 0.82], violet: [0.5],
+    light: [0.90, 0.08, 0.26], glow: [0.98, 0.40, 0.66], wash: [0.98, 0.60, 0.82], violet: [0.5], ground: [0.110, 0.040, 0.220],
   },
   'blue-violet': {
     label: 'Blue Violet',
     teal: [0.42, 0.66, 0.96], blue: [0.12, 0.26, 0.80], shadow: [0.05, 0.08, 0.36],
-    light: [0.50, 0.18, 0.86], glow: [0.78, 0.52, 0.98], wash: [0.80, 0.70, 1.00], violet: [1],
+    light: [0.50, 0.18, 0.86], glow: [0.78, 0.52, 0.98], wash: [0.80, 0.70, 1.00], violet: [1], ground: [0.060, 0.050, 0.240],
   },
 };
-const PALETTE_KEYS = ['teal', 'blue', 'shadow', 'light', 'glow', 'wash', 'violet'];
+const PALETTE_KEYS = ['teal', 'blue', 'shadow', 'light', 'glow', 'wash', 'violet', 'ground'];
 
 const VERT = `
 attribute vec2 aPos;
@@ -98,6 +98,8 @@ uniform vec3  uShadow;
 uniform vec3  uLight;
 uniform vec3  uGlow;
 uniform vec3  uWash;
+uniform vec3  uGround;   // background around the orb (form: 'orb')
+uniform float uOrb;      // 0: rings fill the screen, 1: one centered orb behind fluted glass
 
 // Reveal: how far each fold on screen has opened, 0..1.
 #define FOLDS 32
@@ -201,8 +203,25 @@ void main() {
   float t = uTime;
   float intro = uIntro;
 
-  // Ring center sits up and to the right of the viewport center.
-  vec2 C = uCenter;
+  // ---- Alt form: one centered orb of rings, seen through vertical fluted glass.
+  // Each flute shows its own slice of the orb, shifted a little, and pulls the
+  // picture toward the middle near its edges, which draws the rim into spikes.
+  float orb = step(0.5, uOrb);
+  float R = min(0.38, min(0.42 * aspect, 0.44 * zoom));     // fixed size unless the screen is too small
+  //                 // orb radius, in units
+  float seam = 0.0;
+  if (orb > 0.5) {
+    float W = R * 0.34;                                       // flute width
+    float u = p.x / W + 0.22 * sin(p.x / W * 1.3 + 0.7);      // uneven spacing
+    float fu = fract(u);
+    float sd = min(fu, 1.0 - fu);                             // distance to the nearest seam
+    seam = exp(-sd * 16.0);
+    p.x += (fu - 0.5) * W * 0.45;                             // each flute shifts its slice
+    p.y *= 1.0 - 0.17 * seam * sqrt(seam);                    // short spikes at the seams
+  }
+
+  // Ring center sits up and to the right of the viewport center (the orb is centered).
+  vec2 C = uCenter * (1.0 - orb);
 
   // Mouse parallax: inner rings sit "closer" and shift more than outer ones,
   // so the stack reads as layered depth.
@@ -221,10 +240,12 @@ void main() {
   // and a stronger wobble makes the rings read as bent.
   float wob = 0.010 * sin(ang * 3.0 + r * 1.7)
             + 0.006 * sin(ang * 5.0 + r * 3.1)
-            + 0.010 * (noise(vec2(ang * 2.2, r * 1.3)) - 0.5);
+            + 0.010 * (mix(noise(vec2(ang * 2.2, r * 1.3)), noise(dir * 1.4 + r * 1.3), orb) - 0.5);
   // Subtle slow sway so the rings feel alive without competing with the light.
   wob += 0.010 * sin(ang * 2.0 + r * 2.3 + t * 0.22)
        + 0.006 * sin(ang * 4.0 - r * 1.9 - t * 0.17);
+  // The orb's folds are much narrower, so it gets a gentler wobble, fading out at the center.
+  wob *= mix(1.0, 0.35 * smoothstep(0.0, 0.5 * R, r), orb);
 
   // On load the rings close in on their center, inner ones first. The delay grows
   // gradually with the radius, so neighboring rings never cross.
@@ -238,7 +259,7 @@ void main() {
   //   n(r) = log(1 + (r - rRef) * (k - 1) / uBand) / log(k)
   // The local fold width is then uBand + (r - rRef) * (k - 1).
   float k = uRatio;
-  float rRef = length(uCenter);
+  float rRef = length(C);
   float localW = max(uBand + (rr - rRef) * (k - 1.0), 0.02);
   float f = abs(k - 1.0) < 1e-4
     ? (rr - rRef) / uBand
@@ -297,7 +318,9 @@ void main() {
 
   // ---- Material: the folded object itself is a cool blue that eases to teal
   // toward the ring center. Shadows stay blue.
-  float x = clamp((r - 0.45) / 2.2, 0.0, 1.0);
+  // Color radius: the orb packs the whole teal-to-blue range into its own radius.
+  float rc = mix(r, r / R * 1.5, orb);
+  float x = clamp((rc - 0.45) / 2.2, 0.0, 1.0);
   vec3 albedo = mix(uTeal, uBlue, smoothstep(0.0, 0.35, x));
   albedo *= 1.0 + gA * uGrain * 0.3;
   vec3 shadowBlue = uShadow;
@@ -325,10 +348,14 @@ void main() {
   // The wider path: about 15 seconds a cycle, with x and y out of step so it doesn't repeat visibly.
   redPos += uDrift * vec2(0.13 * aspect * sin(t * 0.42), 0.34 * clamp(aspect / 1.9, 0.35, 1.0) * sin(t * 0.33));
   redPos.x -= (1.0 - intro) * 1.2;                           // slides in on load
+  // Around the orb the light sits low on its left, close enough to wrap the rim.
+  vec2 redOrb = vec2(-1.25 * R, -0.55 * R) + uDrift * R * vec2(0.30 * sin(t * 0.42), 0.55 * sin(t * 0.33));
+  redOrb.x -= (1.0 - intro) * 1.2;
+  redPos = mix(redPos, redOrb, orb);
   vec2 dl = p - redPos;
   // The light's spread follows the viewport width so narrow screens still get
   // the full red-to-blue falloff. It's soft, so this never reads as flicker.
-  float spread = clamp(aspect / 1.9, 0.35, 1.0);
+  float spread = mix(clamp(aspect / 1.9, 0.35, 1.0), R * 0.95, orb);
   float reach = (2.35 + 0.10 * sin(t * 0.21)) * spread;
   float redI = 1.0 - smoothstep(0.55 * spread, reach, length(dl * vec2(0.85, 1.0)));
   vec3 Lred = normalize(vec3(-dl, mix(0.35, 0.18, uLow)));
@@ -380,6 +407,14 @@ void main() {
            - vec2((1.0 - intro) * 0.8, 0.0);
   float away = length((p - hot) * vec2(0.95, 0.80)) / mix(0.47, 1.0, clamp((aspect - 0.6) / 1.0, 0.0, 1.0));
   float base = 1.14 - 0.70 * away;
+  if (orb > 0.5) {
+    // The orb: hot on its lower left, a warm rim all the way round, cool in the middle.
+    vec2 hotO = redOrb * 0.55;
+    float awayO = length((p - hotO) * vec2(0.95, 0.85)) / (R * 1.7);
+    // The cool core sits a little up and to the right of the middle.
+    float rim = smoothstep(0.25 * R, 1.0 * R, length(p - vec2(0.14, 0.10) * R));
+    base = 0.45 - 0.90 * awayO + 0.85 * rim;
+  }
   float thin = 0.08 / lip;
   float leak = 0.42 * exp(-(1.0 - ft) * 6.0 * thin) + 0.24 * exp(-ft * 15.0 * thin);
   // The pointer carries its own light: it heats the color under it and climbs the creases too.
@@ -395,7 +430,7 @@ void main() {
   vec3 vivid = mix(wash(w), wash(across), 0.5 * (1.0 - smoothstep(0.0, 1.5 * px, edgeDist)));
   // Brand teal on the inner rings, top right, wherever the warm light doesn't reach.
   // Shadows keep the blue, so the folds still read.
-  float inner = (1.0 - smoothstep(0.50, 1.20, r)) * (1.0 - uViolet);
+  float inner = (1.0 - smoothstep(0.50, 1.20, rc)) * (1.0 - uViolet);
   vivid = mix(vivid, uTeal, inner * (1.0 - smoothstep(0.05, 0.40, w)) * mix(0.35, 1.0, shade));
   vivid *= (1.0 + (gA + gC.x) * uGrain * 0.10);
   // The crease itself is a fine bright line where the light is strongest.
@@ -405,6 +440,18 @@ void main() {
   // Soft pink bloom where the light source is closest (top-left corner).
   float corner = smoothstep(0.55, 1.25, length((p - vec2(-0.5 * aspect, 0.5 * zoom)) * vec2(0.9, 1.2)));
   col = mix(col, uWash, (1.0 - corner) * 0.22 * exposure * (1.0 - uVivid));
+
+  // The orb's soft edge, over the ground color with a faint glow of the light around it.
+  if (orb > 0.5) {
+    float orbA = 1.0 - smoothstep(R * 0.80, R * 1.10, rr);
+    vec3 halo = mix(uBlue, uLight, smoothstep(0.2, 0.8, redI)) * 0.22 * exp(-max(rr - R, 0.0) / (0.35 * R));
+    // A fine line down each seam, where the glass edge catches the light.
+    col *= 1.0 + 0.10 * seam * seam;
+    // A shadowed crescent on the lower right, turned away from the light.
+    float away2 = dot(normalize(p + 1e-4), vec2(0.62, -0.78));
+    col *= 1.0 - 0.55 * smoothstep(0.45 * R, 0.95 * R, rr) * smoothstep(0.1, 0.9, away2);
+    col = mix(uGround + halo * exposure, col, orbA);
+  }
 
   // Fade in.
   col *= smoothstep(0.0, 0.5, intro);
@@ -435,6 +482,8 @@ export function createHeroShader(canvas, opts = {}) {
       [0,    620, 0.42, 0.95],
     ],
     bandWidth: 0.24,
+    form: 'rings',   // 'rings' fills the screen; 'orb' is one centered orb on a ground color
+    orbBand: 0.05,   // fold width at the orb's center
     speed: 1,
     grain: 0.4,
     maxDpr: 2,
@@ -459,6 +508,7 @@ export function createHeroShader(canvas, opts = {}) {
       setPalette() {},
       setRatio() {},
       setLook() {},
+      setForm() {},
       exportImage: () => Promise.reject(new Error('WebGL is not available')),
       destroy() {},
     };
@@ -483,10 +533,14 @@ export function createHeroShader(canvas, opts = {}) {
   const u = {};
   ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx', 'uUnit',
    'uOffset', 'uRatio', 'uTeal', 'uBlue', 'uShadow', 'uLight', 'uGlow', 'uWash',
-   'uFolds', 'uFirst', 'uFlip', 'uEnter', 'uTravel', 'uDrift', 'uLow', 'uVivid', 'uViolet']
+   'uFolds', 'uFirst', 'uFlip', 'uGround', 'uOrb', 'uEnter', 'uTravel', 'uDrift', 'uLow', 'uVivid', 'uViolet']
     .forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
 
-  gl.uniform1f(u.uBand, o.bandWidth);
+  function uploadForm() {
+    gl.uniform1f(u.uOrb, o.form === 'orb' ? 1 : 0);
+    gl.uniform1f(u.uBand, o.form === 'orb' ? o.orbBand : o.bandWidth);
+  }
+  uploadForm();
   let ratioCur = o.ratio;
   let ratioTarget = o.ratio;
   gl.uniform1f(u.uGrain, o.grain);
@@ -502,7 +556,7 @@ export function createHeroShader(canvas, opts = {}) {
   function setPaletteTarget(pal, instant) {
     const src = resolvePalette(pal);
     PALETTE_KEYS.forEach((k) => {
-      palTarget[k] = (src[k] || [0]).slice();
+      palTarget[k] = (src[k] || (k === 'ground' ? [0.055, 0.086, 0.314] : [0])).slice();
       if (instant || !palCur[k]) palCur[k] = palTarget[k].slice();
     });
   }
@@ -514,6 +568,7 @@ export function createHeroShader(canvas, opts = {}) {
     gl.uniform3fv(u.uLight, palCur.light);
     gl.uniform3fv(u.uGlow, palCur.glow);
     gl.uniform3fv(u.uWash, palCur.wash);
+    gl.uniform3fv(u.uGround, palCur.ground);
     gl.uniform1f(u.uViolet, o.violet ? 1 : palCur.violet[0]);
   }
 
@@ -777,6 +832,8 @@ export function createHeroShader(canvas, opts = {}) {
     },
     setPalette(pal) { setPaletteTarget(pal, reduceMotion); schedule(); },
     setRatio(k) { ratioTarget = ratioCur = k; folds = null; if (reduceMotion) ratioCur = k; schedule(); },
+    // Switch between the full-screen rings ('rings') and the centered orb ('orb').
+    setForm(form) { o.form = form; uploadForm(); folds = null; schedule(); },
     // Change the lighting live: any of drift, low and vivid (each 0..1).
     setLook(next = {}) {
       if (next.drift != null) gl.uniform1f(u.uDrift, (o.drift = next.drift));

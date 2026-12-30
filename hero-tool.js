@@ -74,12 +74,13 @@ export function mountHeroTool(hero, {
   palette = 'gsv-red',
   ratio = 1.067,
   look = { drift: 1, low: 0.7, vivid: 1 },
+  form = 'rings',
 } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
 
-  const state = { text: true, palette, ratio, look: { ...look }, size: SIZES[1] };
+  const state = { text: true, form, palette, ratio, look: { ...look }, size: SIZES[1] };
 
   const root = document.createElement('div');
   root.className = 'ht-root';
@@ -88,6 +89,10 @@ export function mountHeroTool(hero, {
       <div class="ht-row">
         <span class="ht-label" id="ht-text-l">Text</span>
         <button class="ht-switch" id="ht-text" role="switch" aria-checked="true" aria-labelledby="ht-text-l"></button>
+      </div>
+      <div class="ht-row">
+        <span class="ht-label">Form</span>
+        <div class="ht-seg" id="ht-forms" role="radiogroup" aria-label="Form"></div>
       </div>
       <div class="ht-row">
         <span class="ht-label">Color</span>
@@ -163,6 +168,19 @@ export function mountHeroTool(hero, {
     hero.setLook({ [key]: state.look[key] });
   });
 
+  // Form: rings across the screen, or one centered orb on a ground color.
+  const FORMS = [{ id: 'rings', label: 'Rings' }, { id: 'orb', label: 'Orb' }];
+  const forms = $('ht-forms');
+  forms.innerHTML = FORMS.map((f) => `
+    <button role="radio" data-id="${f.id}" aria-checked="${f.id === state.form}">${f.label}</button>`).join('');
+  forms.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    state.form = b.dataset.id;
+    forms.querySelectorAll('button').forEach((s) => s.setAttribute('aria-checked', String(s === b)));
+    hero.setForm(state.form);
+  });
+
   // Fold scale ratio.
   const ratios = $('ht-ratios');
   ratios.innerHTML = RATIOS.map((r) => `
@@ -201,7 +219,7 @@ export function mountHeroTool(hero, {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `gsv-hero-${state.palette}-k${state.ratio}-${width}x${height}.png`;
+      a.download = `gsv-hero-${state.form}-${state.palette}-k${state.ratio}-${width}x${height}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();
