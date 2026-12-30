@@ -266,10 +266,12 @@ void main() {
   // The local fold width is then uBand + (r - rRef) * (k - 1).
   float k = uRatio;
   float rRef = length(C);
-  float localW = max(uBand + (rr - rRef) * (k - 1.0), 0.02);
+  // On small screens the orb shrinks, and its folds shrink with it.
+  float band = uBand * mix(1.0, R / 0.475, orb);
+  float localW = max(band + (rr - rRef) * (k - 1.0), 0.02);
   float f = abs(k - 1.0) < 1e-4
-    ? (rr - rRef) / uBand
-    : log(max(1.0 + (rr - rRef) * (k - 1.0) / uBand, 1e-4)) / log(k);
+    ? (rr - rRef) / band
+    : log(max(1.0 + (rr - rRef) * (k - 1.0) / band, 1e-4)) / log(k);
 
   // Fold thickness: along a diagonal through the middle of the viewport
   // (bottom left to top right) each crease is thin; toward the top and bottom
@@ -495,7 +497,7 @@ export function createHeroShader(canvas, opts = {}) {
     ],
     bandWidth: 0.24,
     form: 'rings',   // 'rings' fills the screen; 'orb' is one centered orb on a ground color
-    orbBand: 0.50,   // fold width at the orb's center: one fold, its crease at the rim
+    orbBand: 0.24,   // fold width at the orb's center: one ring inside the orb
     speed: 1,
     grain: 0.4,
     maxDpr: 2,
