@@ -100,6 +100,7 @@ uniform vec3  uGlow;
 uniform vec3  uWash;
 uniform vec3  uGround;   // background around the orb (form: 'orb')
 uniform float uOrb;      // 0: rings fill the screen, 1: one centered orb behind fluted glass
+uniform float uBars;     // 1: vertical bars in place of the rings, same folds and light
 
 // Reveal: how far each fold on screen has opened, 0..1.
 #define FOLDS 32
@@ -247,6 +248,14 @@ void main() {
   float r = length(d);
   vec2 dir = d / r;
   float ang = atan(d.y, d.x);
+  // Bars: the same folds laid out straight. Distance runs right to left, so the bars
+  // are narrowest on the right (where the rings' tight center sits) and widen to the left,
+  // with the same width as the rings' fold at the middle of the screen.
+  if (uBars > 0.5) {
+    r = length(C) - pp.x;
+    dir = vec2(-1.0, 0.0);
+    ang = pp.y * 1.5 - 1.2;                                   // wobble and sheen run along each bar
+  }
 
   // Fixed organic wobble so the circles don't look compass-drawn.
   // Kept small: the varying crease thickness already adds organic character,
@@ -259,6 +268,8 @@ void main() {
        + 0.006 * sin(ang * 4.0 - r * 1.9 - t * 0.17);
   // The orb's folds are much narrower, so it gets a gentler wobble, fading out at the center.
   wob *= mix(1.0, 0.35 * smoothstep(0.0, 0.5 * R, r), orb);
+  // Straight bars show any bend plainly, so they get a lighter wobble.
+  wob *= 1.0 - 0.6 * step(0.5, uBars);
 
   // On load the rings close in on their center, inner ones first. The delay grows
   // gradually with the radius, so neighboring rings never cross.
@@ -503,7 +514,7 @@ export function createHeroShader(canvas, opts = {}) {
       [0,    620, 0.42, 0.95],
     ],
     bandWidth: 0.24,
-    form: 'rings',   // 'rings' fills the screen; 'orb' is one centered orb on a ground color
+    form: 'rings',   // 'rings' fills the screen; 'bars' is the same with vertical bars; 'orb' is one centered orb
     orbBand: 0.24,   // fold width at the orb's center: one ring inside the orb
     speed: 1,
     grain: 0.4,
@@ -554,11 +565,12 @@ export function createHeroShader(canvas, opts = {}) {
   const u = {};
   ['uRes', 'uTime', 'uMouse', 'uHover', 'uIntro', 'uCenter', 'uBand', 'uGrain', 'uPx', 'uUnit',
    'uOffset', 'uRatio', 'uTeal', 'uBlue', 'uShadow', 'uLight', 'uGlow', 'uWash',
-   'uFolds', 'uFirst', 'uFlip', 'uGround', 'uOrb', 'uEnter', 'uTravel', 'uDrift', 'uLow', 'uVivid', 'uViolet']
+   'uFolds', 'uFirst', 'uFlip', 'uGround', 'uOrb', 'uBars', 'uEnter', 'uTravel', 'uDrift', 'uLow', 'uVivid', 'uViolet']
     .forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
 
   function uploadForm() {
     gl.uniform1f(u.uOrb, o.form === 'orb' ? 1 : 0);
+    gl.uniform1f(u.uBars, o.form === 'bars' ? 1 : 0);
     gl.uniform1f(u.uBand, o.form === 'orb' ? o.orbBand : o.bandWidth);
   }
   uploadForm();
@@ -853,7 +865,7 @@ export function createHeroShader(canvas, opts = {}) {
     },
     setPalette(pal) { setPaletteTarget(pal, reduceMotion); schedule(); },
     setRatio(k) { ratioTarget = ratioCur = k; folds = null; if (reduceMotion) ratioCur = k; schedule(); },
-    // Switch between the full-screen rings ('rings') and the centered orb ('orb').
+    // Switch between the full-screen rings ('rings'), vertical bars ('bars') and the centered orb ('orb').
     setForm(form) { o.form = form; uploadForm(); folds = null; schedule(); },
     // Change the lighting live: any of drift, low and vivid (each 0..1).
     setLook(next = {}) {

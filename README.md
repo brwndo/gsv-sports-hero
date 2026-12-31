@@ -80,7 +80,7 @@ createHeroShader(canvas, {
   drift: 0,        // how far the light wanders over time
   enter: 0,        // how far the rings slide in on load (the homepage uses 0.16)
   violet: false,   // force the blue-to-violet color wash whatever the palette
-  form: 'rings',   // 'rings' fills the screen; 'orb' is one centered orb on a ground color
+  form: 'rings',   // 'rings' fills the screen; 'bars' is the same with vertical bars; 'orb' is one centered orb
   orbBand: 0.24,   // fold width inside the orb (0.24 gives one ring)
   breakpoints: [   // [minViewportWidth, cssPixelsPerUnit, centerX, centerY], largest first
     [1200, 900, 1.00, 0.98],
@@ -102,9 +102,13 @@ createHeroShader(canvas, { drift: 1, enter: 0.16, low: 0.7, vivid: 1 });
 
 `vivid`, `low` and `drift` can be changed live with `hero.setLook({ vivid, low, drift })`.
 
+### Vertical bars
+
+`form: 'bars'` is the full-screen hero with straight vertical bars in place of the rings: the same folds, palette, light, drift and pointer light. The bars are narrowest on the right and widen to the left by the same fold ratio. On the demo page, `#bars` opens on them: https://brwndo.github.io/gsv-sports-hero/#bars
+
 ### The orb alternative
 
-`form: 'orb'` draws one centered orb instead of the full-screen rings, on the palette's `ground` color. It has one ring inside, and vertical fluted-glass slices cross it, pulling its rim into spikes at the seams. The orb follows the pointer, up to 15% of the screen width sideways and 10% of its height up and down, and eases back to the middle when the pointer leaves. Switch live with `hero.setForm('orb')` or `hero.setForm('rings')`.
+`form: 'orb'` draws one centered orb instead of the full-screen rings, on the palette's `ground` color. It has one ring inside, and vertical fluted-glass slices cross it, pulling its rim into spikes at the seams. The orb follows the pointer, up to 15% of the screen width sideways and 10% of its height up and down, and eases back to the middle when the pointer leaves. Switch live with `hero.setForm('rings' | 'bars' | 'orb')`.
 
 On the demo page, add `#orb` to the address to open on the orb: https://brwndo.github.io/gsv-sports-hero/#orb
 
@@ -178,7 +182,7 @@ const blob = await hero.exportImage({ width: 3840, height: 2160 });
 The demo page (https://brwndo.github.io/gsv-sports-hero/) has a small control button in the bottom-right corner. It opens a panel with:
 
 - Text: hides or shows the nav and hero copy
-- Form: Rings or Orb (choosing Orb adds `#orb` to the address, so a copied link opens on it)
+- Form: Rings, Bars or Orb (choosing Bars or Orb adds `#bars` or `#orb` to the address, so a copied link opens on it)
 - Color: the three colorway presets
 - Color wash, Light height, Drift: sliders for the lighting (they start at the homepage look)
 - Scale: the three fold ratios
@@ -197,7 +201,7 @@ A 6K PNG is about 40 MB. iPhone and iPad Safari limit how big a canvas can be, s
 
 ## Updating
 
-GitHub Pages lets browsers cache scripts for about 10 minutes, so after a push people can get the new page with the old scripts. The demo imports them with `?v=5`; raise that number in `index.html` and `hero-tool.js` whenever `hero-shader.js` or `hero-tool.js` changes.
+GitHub Pages lets browsers cache scripts for about 10 minutes, so after a push people can get the new page with the old scripts. The demo imports them with `?v=6`; raise that number in `index.html` and `hero-tool.js` whenever `hero-shader.js` or `hero-tool.js` changes.
 
 ## Cleanup
 

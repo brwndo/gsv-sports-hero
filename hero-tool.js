@@ -11,7 +11,7 @@
  *   mountHeroTool(hero, { textSelector: '.nav, .hero__content' });
  */
 
-import { PALETTES, RATIOS } from './hero-shader.js?v=5';
+import { PALETTES, RATIOS } from './hero-shader.js?v=6';
 
 const SIZES = [
   { id: 'hd', label: 'HD', width: 1920, height: 1080 },
@@ -168,8 +168,8 @@ export function mountHeroTool(hero, {
     hero.setLook({ [key]: state.look[key] });
   });
 
-  // Form: rings across the screen, or one centered orb on a ground color.
-  const FORMS = [{ id: 'rings', label: 'Rings' }, { id: 'orb', label: 'Orb' }];
+  // Form: rings across the screen, vertical bars, or one centered orb on a ground color.
+  const FORMS = [{ id: 'rings', label: 'Rings' }, { id: 'bars', label: 'Bars' }, { id: 'orb', label: 'Orb' }];
   const forms = $('ht-forms');
   forms.innerHTML = FORMS.map((f) => `
     <button role="radio" data-id="${f.id}" aria-checked="${f.id === state.form}">${f.label}</button>`).join('');
@@ -180,7 +180,7 @@ export function mountHeroTool(hero, {
     forms.querySelectorAll('button').forEach((s) => s.setAttribute('aria-checked', String(s === b)));
     hero.setForm(state.form);
     // Keep the address in step, so a copied link opens on this form.
-    history.replaceState(null, '', state.form === 'orb' ? '#orb' : location.pathname + location.search);
+    history.replaceState(null, '', state.form === 'rings' ? location.pathname + location.search : '#' + state.form);
   });
 
   // Fold scale ratio.
