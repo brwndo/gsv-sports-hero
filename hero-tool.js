@@ -80,7 +80,7 @@ export function mountHeroTool(hero, {
   style.textContent = CSS;
   document.head.appendChild(style);
 
-  const state = { text: true, form, palette, ratio, look: { ...look }, size: SIZES[1] };
+  const state = { text: true, form: { bars: 'tracks', orb: 'ball' }[form] || form, palette, ratio, look: { ...look }, size: SIZES[1] };
 
   const root = document.createElement('div');
   root.className = 'ht-root';
@@ -168,8 +168,8 @@ export function mountHeroTool(hero, {
     hero.setLook({ [key]: state.look[key] });
   });
 
-  // Form: rings across the screen, vertical bars, or one centered orb on a ground color.
-  const FORMS = [{ id: 'rings', label: 'Rings' }, { id: 'bars', label: 'Bars' }, { id: 'orb', label: 'Orb' }];
+  // Form: rings across the screen, vertical tracks, or one centered ball on a ground color.
+  const FORMS = [{ id: 'rings', label: 'Rings' }, { id: 'tracks', label: 'Tracks' }, { id: 'ball', label: 'Ball' }];
   const forms = $('ht-forms');
   forms.innerHTML = FORMS.map((f) => `
     <button role="radio" data-id="${f.id}" aria-checked="${f.id === state.form}">${f.label}</button>`).join('');

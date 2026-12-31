@@ -80,7 +80,7 @@ createHeroShader(canvas, {
   drift: 0,        // how far the light wanders over time
   enter: 0,        // how far the rings slide in on load (the homepage uses 0.16)
   violet: false,   // force the blue-to-violet color wash whatever the palette
-  form: 'rings',   // 'rings' fills the screen; 'bars' is the same with vertical bars; 'orb' is one centered orb
+  form: 'rings',   // 'rings' fills the screen; 'tracks' is the same with vertical bars; 'ball' is one centered orb
   orbBand: 0.24,   // fold width inside the orb (0.24 gives one ring)
   breakpoints: [   // [minViewportWidth, cssPixelsPerUnit, centerX, centerY], largest first
     [1200, 900, 1.00, 0.98],
@@ -102,15 +102,15 @@ createHeroShader(canvas, { drift: 1, enter: 0.16, low: 0.7, vivid: 1 });
 
 `vivid`, `low` and `drift` can be changed live with `hero.setLook({ vivid, low, drift })`.
 
-### Vertical bars
+### Tracks
 
-`form: 'bars'` is the full-screen hero with straight vertical bars in place of the rings: the same folds, palette, light, drift and pointer light. The bars are narrowest on the right and widen to the left by the same fold ratio. On the demo page, `#bars` opens on them: https://brwndo.github.io/gsv-sports-hero/#bars
+`form: 'tracks'` is the full-screen hero with straight vertical bars in place of the rings: the same folds, palette, light, drift and pointer light. The bars are narrowest on the right and widen to the left by the same fold ratio. On the demo page, `#tracks` opens on them: https://brwndo.github.io/gsv-sports-hero/#tracks
 
-### The orb alternative
+### Ball
 
-`form: 'orb'` draws one centered orb instead of the full-screen rings, on the palette's `ground` color. It has one ring inside, and vertical fluted-glass slices cross it, pulling its rim into spikes at the seams. The orb follows the pointer, up to 15% of the screen width sideways and 10% of its height up and down, and eases back to the middle when the pointer leaves. Switch live with `hero.setForm('rings' | 'bars' | 'orb')`.
+`form: 'ball'` draws one centered orb instead of the full-screen rings, on the palette's `ground` color. It has one ring inside, and vertical fluted-glass slices cross it, pulling its rim into spikes at the seams. The orb follows the pointer, up to 15% of the screen width sideways and 10% of its height up and down, and eases back to the middle when the pointer leaves. Switch live with `hero.setForm('rings' | 'tracks' | 'ball')`. The earlier names `'bars'` and `'orb'` (and `#bars`, `#orb`) still work.
 
-On the demo page, add `#orb` to the address to open on the orb: https://brwndo.github.io/gsv-sports-hero/#orb
+On the demo page, add `#ball` to the address to open on it: https://brwndo.github.io/gsv-sports-hero/#ball
 
 ### Scroll reveal
 
@@ -182,7 +182,7 @@ const blob = await hero.exportImage({ width: 3840, height: 2160 });
 The demo page (https://brwndo.github.io/gsv-sports-hero/) has a small control button in the bottom-right corner. It opens a panel with:
 
 - Text: hides or shows the nav and hero copy
-- Form: Rings, Bars or Orb (choosing Bars or Orb adds `#bars` or `#orb` to the address, so a copied link opens on it)
+- Form: Rings, Tracks or Ball (choosing Tracks or Ball adds `#tracks` or `#ball` to the address, so a copied link opens on it)
 - Color: the three colorway presets
 - Color wash, Light height, Drift: sliders for the lighting (they start at the homepage look)
 - Scale: the three fold ratios

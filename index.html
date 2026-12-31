@@ -210,8 +210,9 @@
     // Same look as the homepage hero: saturated color wash, low raking light
     // with long shadows and a slow drift, and the rings sliding in on load.
     const look = { drift: 1, enter: 0.16, low: 0.7, vivid: 1 };
-    // The page opens on the rings; #bars and #orb open the other two options.
-    const form = { '#bars': 'bars', '#orb': 'orb' }[location.hash] || 'rings';
+    // The page opens on the rings; #tracks and #ball open the other two options
+    // (#bars and #orb, their earlier names, still work).
+    const form = { '#tracks': 'tracks', '#bars': 'tracks', '#ball': 'ball', '#orb': 'ball' }[location.hash] || 'rings';
     const hero = createHeroShader(document.querySelector('.hero__canvas'), { ...look, form });
     mountHeroTool(hero, { look, form }); // form, text, colorway, scale, lighting and export controls
   </script>

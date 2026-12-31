@@ -531,7 +531,7 @@ export function createHeroShader(canvas, opts = {}) {
       [0,    620, 0.42, 0.95],
     ],
     bandWidth: 0.24,
-    form: 'rings',   // 'rings' fills the screen; 'bars' is the same with vertical bars; 'orb' is one centered orb
+    form: 'rings',   // 'rings' fills the screen; 'tracks' is the same with vertical bars; 'ball' is one centered orb
     orbBand: 0.24,   // fold width at the orb's center: one ring inside the orb
     speed: 1,
     grain: 0.4,
@@ -585,10 +585,13 @@ export function createHeroShader(canvas, opts = {}) {
    'uFolds', 'uFirst', 'uFlip', 'uGround', 'uOrb', 'uBars', 'uEnter', 'uTravel', 'uDrift', 'uLow', 'uVivid', 'uViolet']
     .forEach((k) => { u[k] = gl.getUniformLocation(prog, k); });
 
+  // The forms are named Rings, Tracks and Ball in the tool; 'bars' and 'orb' still work.
+  const FORM_ALIASES = { tracks: 'bars', ball: 'orb' };
   function uploadForm() {
-    gl.uniform1f(u.uOrb, o.form === 'orb' ? 1 : 0);
-    gl.uniform1f(u.uBars, o.form === 'bars' ? 1 : 0);
-    gl.uniform1f(u.uBand, o.form === 'orb' ? o.orbBand : o.bandWidth);
+    const form = FORM_ALIASES[o.form] || o.form;
+    gl.uniform1f(u.uOrb, form === 'orb' ? 1 : 0);
+    gl.uniform1f(u.uBars, form === 'bars' ? 1 : 0);
+    gl.uniform1f(u.uBand, form === 'orb' ? o.orbBand : o.bandWidth);
   }
   uploadForm();
   let ratioCur = o.ratio;
@@ -882,7 +885,7 @@ export function createHeroShader(canvas, opts = {}) {
     },
     setPalette(pal) { setPaletteTarget(pal, reduceMotion); schedule(); },
     setRatio(k) { ratioTarget = ratioCur = k; folds = null; if (reduceMotion) ratioCur = k; schedule(); },
-    // Switch between the full-screen rings ('rings'), vertical bars ('bars') and the centered orb ('orb').
+    // Switch between the full-screen rings ('rings'), vertical tracks ('tracks') and the centered ball ('ball').
     setForm(form) { o.form = form; uploadForm(); folds = null; schedule(); },
     // Change the lighting live: any of drift, low and vivid (each 0..1).
     setLook(next = {}) {
