@@ -1,4 +1,4 @@
-import { createHeroShader } from './hero-shader.js?v=62eddbbf';
+import { createHeroShader } from './hero-shader.js?v=ed56563f';
 
 const $ = (id) => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;

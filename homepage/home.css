@@ -310,17 +310,21 @@ summary::-webkit-details-marker { display: none; }
   .closing .when span + span::before { content: none; }
 }
 
-/* Organization logos */
-.orgs { --s: clamp(50px, 5.1vw, 102px); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); overflow: hidden; padding: var(--space) 0 0; }
+/* Participants: a quiet label, two rows of logos, then a faint full-width line that closes the section */
+.participants { padding: clamp(56px, 6vw, 116px) 0; border-bottom: 1px solid rgb(14 22 80 / .12); }
+/* The rule fills the width of the rings below, so the label lines up with the words GSV Sports TV. */
+.participants h2 { display: flex; align-items: center; gap: 8px; margin: 0 var(--gutter) clamp(24px, 2.4vw, 44px); color: #6a6f92; font-size: 14px; font-weight: 400; line-height: 1.2; }
+.participants h2::before { content: ""; flex: none; width: 29px; border-top: 1px solid currentColor; }
+.orgs { --s: max(38px, 3.7vw); display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(22px, 2.5vw, 48px); overflow: hidden; }
 .orgs div { display: flex; width: max-content; animation: slide 80s linear infinite paused; }
 .orgs div:nth-child(2) { animation-direction: reverse; }
 .orgs ul { display: flex; flex: none; align-items: center; }
-.orgs li { flex: none; padding-right: clamp(44px, 5vw, 100px); }
+.orgs li { flex: none; padding-right: max(36px, 4vw); /* scales with the screen, so one set of logos always fills it */ }
 .orgs img { width: calc(var(--s) * var(--w)); height: auto; }
 @keyframes slide { to { transform: translateX(-50%); } }
 
 /* GSV Sports TV: name and line, then two session cards on ring artwork */
-#tv { padding: 48px var(--gutter); }
+#tv { padding: clamp(40px, 4.4vw, 88px) var(--gutter) 48px; }
 .tv-head, .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .tv-head h2 { display: flex; align-items: center; gap: 8px; color: var(--midnight); }
 .tv-head svg { flex: none; width: 29px; height: 29px; fill: none; stroke: var(--red); }
