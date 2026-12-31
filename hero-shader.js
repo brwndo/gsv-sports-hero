@@ -349,6 +349,10 @@ void main() {
   // toward the ring center. Shadows stay blue.
   // Color radius: the orb packs the whole teal-to-blue range into its own radius.
   float rc = mix(r, r / R * 1.5, orb);
+  // Bars: teal toward both side edges, away from the red in the middle.
+  float bars = step(0.5, uBars);
+  float edgeX = clamp(abs(p.x) / (0.5 * aspect), 0.0, 1.0);   // 0 at the middle, 1 at either edge
+  rc = mix(rc, 0.35 + 1.1 * (1.0 - edgeX), bars);
   float x = clamp((rc - 0.45) / 2.2, 0.0, 1.0);
   vec3 albedo = mix(uTeal, uBlue, smoothstep(0.0, 0.35, x));
   albedo *= 1.0 + gA * uGrain * 0.3;
@@ -381,10 +385,14 @@ void main() {
   vec2 redOrb = vec2(-1.25 * R, -0.55 * R) + uDrift * R * vec2(0.30 * sin(t * 0.42), 0.55 * sin(t * 0.33));
   redOrb.x -= (1.0 - intro) * 1.2;
   redPos = mix(redPos, redOrb, orb);
+  // Bars: the light sits low in the middle and drifts a little side to side.
+  vec2 redBars = vec2(0.10 * aspect * uDrift * sin(t * 0.42), -0.45 * zoom + 0.12 * zoom * uDrift * sin(t * 0.33));
+  redBars.y -= (1.0 - intro) * 0.8;
+  redPos = mix(redPos, redBars, bars);
   vec2 dl = p - redPos;
   // The light's spread follows the viewport width so narrow screens still get
   // the full red-to-blue falloff. It's soft, so this never reads as flicker.
-  float spread = mix(clamp(aspect / 1.9, 0.35, 1.0), R * 0.95, orb);
+  float spread = mix(mix(clamp(aspect / 1.9, 0.35, 1.0), R * 0.95, orb), clamp(aspect / 1.9, 0.35, 1.0) * 0.55, bars);
   float reach = (2.35 + 0.10 * sin(t * 0.21)) * spread;
   float redI = 1.0 - smoothstep(0.55 * spread, reach, length(dl * vec2(0.85, 1.0)));
   vec3 Lred = normalize(vec3(-dl, mix(0.35, 0.18, uLow)));
@@ -436,6 +444,12 @@ void main() {
            - vec2((1.0 - intro) * 0.8, 0.0);
   float away = length((p - hot) * vec2(0.95, 0.80)) / mix(0.47, 1.0, clamp((aspect - 0.6) / 1.0, 0.0, 1.0));
   float base = 1.14 - 0.70 * away;
+  if (bars > 0.5) {
+    // Red down the middle, falling off through violet to blue and teal at both sides.
+    vec2 hotB = vec2(redBars.x * 0.8, -0.30 * zoom);
+    float awayB = length((p - hotB) * vec2(1.0, 0.30)) / (0.34 * aspect);
+    base = 1.0 - 0.75 * awayB;
+  }
   if (orb > 0.5) {
     // The orb: hot on its lower left, a warm rim all the way round, cool in the middle.
     vec2 hotO = redOrb * 0.55;
