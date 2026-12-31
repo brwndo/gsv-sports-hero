@@ -241,6 +241,7 @@ void main() {
   // so the stack reads as layered depth.
   vec2 mPar = (uMouse - 0.5) * vec2(aspect, zoom);
   float r0 = length(p - C);
+  if (uBars > 0.5) r0 = length(C) - p.x;                    // depth by column only, so bars stay straight
   float depth = mix(0.055, 0.018, smoothstep(0.4, 2.6, r0));
   vec2 pp = p - mPar * depth;
 
@@ -268,8 +269,8 @@ void main() {
        + 0.006 * sin(ang * 4.0 - r * 1.9 - t * 0.17);
   // The orb's folds are much narrower, so it gets a gentler wobble, fading out at the center.
   wob *= mix(1.0, 0.35 * smoothstep(0.0, 0.5 * R, r), orb);
-  // Straight bars show any bend plainly, so they get a lighter wobble.
-  wob *= 1.0 - 0.6 * step(0.5, uBars);
+  // Bars stay perfectly straight: no wobble or sway.
+  wob *= 1.0 - step(0.5, uBars);
 
   // On load the rings close in on their center, inner ones first. The delay grows
   // gradually with the radius, so neighboring rings never cross.
@@ -298,6 +299,8 @@ void main() {
   vec2 lineN = vec2(-0.460, 0.888);                          // normal to the line
   float lineD = dot(p - lineP, lineN);
   float lip = mix(0.05, 0.11, smoothstep(0.0, 0.6, abs(lineD)));
+  // Bars keep one crease width top to bottom; a varying width reads as a bend on a straight bar.
+  lip = mix(lip, 0.07, step(0.5, uBars));
   // Center each crease on a fixed radius. The crease thickens and thins
   // symmetrically around that circle, so the rings stay perfectly round
   // instead of the crease edge drifting in and out along each ring.
